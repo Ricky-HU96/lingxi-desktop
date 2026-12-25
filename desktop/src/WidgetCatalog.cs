@@ -15,10 +15,11 @@ namespace LingxiDesk
             Kind = kind; Name = name; Icon = icon; Description = description; Tint = tint; Height = height;
         }
         internal static readonly WidgetCatalog[] All = {
-            new WidgetCatalog("clock","时钟","\uE823","本地时间与日期",0,206),
-            new WidgetCatalog("calendar","月历","\uE787","翻月和今天",1,294),
-            new WidgetCatalog("note","便签","\uE70B","边写边保存",3,256),
-            new WidgetCatalog("todo","待办清单","\uE9D5","勾选并查看进度",2,286)
+            new WidgetCatalog("weather","天气","\uE706","选城市看三日预报",0,300),
+            new WidgetCatalog("clock","时钟","\uE823","切换 12 / 24 小时制",4,206),
+            new WidgetCatalog("calendar","月历","\uE787","翻月与回到今天",1,294),
+            new WidgetCatalog("note","便签","\uE70B","字号可调，自动保存",3,256),
+            new WidgetCatalog("todo","待办清单","\uE9D5","编辑并勾选任务",2,286)
         };
         internal static bool Known(string kind) { return All.Any(w=>w.Kind == kind); }
         internal static WidgetCatalog Get(string kind) { return All.First(w=>w.Kind == kind); }
@@ -26,22 +27,31 @@ namespace LingxiDesk
         internal static FrameworkElement Gallery(DeskController c)
         {
             var shell = new StackPanel { Margin = new Thickness(6,0,6,6) };
-            var gallery = new UniformGrid { Columns = 4, Margin = new Thickness(-5,0,-5,14) };
+            var gallery = new UniformGrid { Columns = All.Length, Margin = new Thickness(-5,0,-5,12) };
             foreach (var descriptor in All)
             {
                 var def = descriptor;
-                var button = View.Button("添加"+def.Name, null, delegate { c.AddWidget(def.Kind); });
+                var button = View.Button("添加"+def.Name, null, delegate {
+                    if (def.Kind == "weather") c.ChooseCity(null,c.Home);
+                    else c.AddWidget(def.Kind);
+                });
                 button.Margin = new Thickness(5,0,5,0);
-                button.Padding = new Thickness(10,14,10,14);
+                button.Padding = new Thickness(5,11,5,11);
+                var content = new StackPanel();
                 var row = View.Row();
-                row.Children.Add(new Border { Background = View.Brush(View.Tints[def.Tint]), Padding = new Thickness(9),
-                    CornerRadius = new CornerRadius(10), Child = View.Symbol(def.Icon,20,View.Colors[def.Tint]) });
-                var text = new StackPanel { Margin = new Thickness(9,0,8,0) };
-                text.Children.Add(View.Text(def.Name,14,View.Ink,true));
-                text.Children.Add(View.Text(def.Description,11,View.Muted));
-                row.Children.Add(text);
-                row.Children.Add(View.Symbol("\uE710",14,View.Blue));
-                button.Content = row;
+                row.HorizontalAlignment = HorizontalAlignment.Center;
+                row.Children.Add(new Border { Background = View.Brush(View.Tints[def.Tint]), Padding = new Thickness(6),
+                    CornerRadius = new CornerRadius(9), Child = View.Symbol(def.Icon,17,View.Colors[def.Tint]) });
+                var title = View.Text(def.Name,14,View.Ink,true);
+                title.Margin = new Thickness(7,0,8,0);
+                row.Children.Add(title);
+                row.Children.Add(View.Symbol("\uE710",12,View.Blue));
+                content.Children.Add(row);
+                var hint = View.Text(def.Description,11,View.Muted);
+                hint.HorizontalAlignment = HorizontalAlignment.Center;
+                hint.Margin = new Thickness(0,5,0,0);
+                content.Children.Add(hint);
+                button.Content = content;
                 gallery.Children.Add(button);
             }
             shell.Children.Add(gallery);
@@ -55,7 +65,8 @@ namespace LingxiDesk
                     foreach (var item in removed)
                     {
                         var widget = item;
-                        View.Menu(menu, "恢复「"+widget.Title+"」",delegate { c.RestoreWidget(widget); });
+                        string place = widget.City == null ? "" : " · " + widget.City.Name;
+                        View.Menu(menu, "恢复「"+widget.Title+place+"」",delegate { c.RestoreWidget(widget); });
                     }
                     View.Popup(show,menu);
                 };

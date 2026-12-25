@@ -52,6 +52,11 @@ namespace LingxiDesk
             render();
         }
 
+        internal static string ClockText(Zone z, DateTime now)
+        {
+            return now.ToString((z.Clock12 ? "hh:mm" : "HH:mm") + (z.ClockSeconds ? ":ss" : ""), Chinese);
+        }
+
         static FrameworkElement Clock(Zone z)
         {
             string color = View.Colors[z.Tint];
@@ -76,12 +81,12 @@ namespace LingxiDesk
             };
             var hour = hand(21, 4, View.Ink);
             var minute = hand(31, 3, View.Ink);
-            var second = hand(35, 1.5, color);
+            var second = z.NoSecondHand ? null : hand(35, 1.5, color);
             var pin = new Ellipse { Width = 7, Height = 7, Fill = View.Brush(color) };
             Canvas.SetLeft(pin, 44.5); Canvas.SetTop(pin, 44.5); face.Children.Add(pin);
-            var detail = new StackPanel { Width = 122, VerticalAlignment = VerticalAlignment.Center };
+            var detail = new StackPanel { Width = z.ClockSeconds ? 148 : 122, VerticalAlignment = VerticalAlignment.Center };
             var week = View.Text("", 13, color, true);
-            var time = View.Text("", 37, View.Ink, true);
+            var time = View.Text("", z.ClockSeconds ? 32 : 37, View.Ink, true);
             time.FontFamily = new FontFamily("Segoe UI");
             Typography.SetNumeralAlignment(time, FontNumeralAlignment.Tabular);
             var date = View.Text("", 12.5, View.Muted);
@@ -94,9 +99,9 @@ namespace LingxiDesk
                 DateTime now = DateTime.Now;
                 hour.Angle = (now.Hour % 12) * 30 + now.Minute * .5;
                 minute.Angle = now.Minute * 6 + now.Second * .1;
-                second.Angle = now.Second * 6;
-                time.Text = now.ToString("HH:mm", Chinese);
-                week.Text = now.ToString("dddd", Chinese);
+                if (second != null) second.Angle = now.Second * 6;
+                time.Text = ClockText(z, now);
+                week.Text = now.ToString(z.Clock12 ? "dddd · tt" : "dddd", Chinese);
                 date.Text = now.ToString("yyyy年M月d日", Chinese);
             });
             return box;
@@ -174,13 +179,13 @@ namespace LingxiDesk
         }
 
         // 用独立文字作空白提示，避免将提示内容写进便签或待办。
-        static Grid Editor(TextBox input, string hint, bool multiline)
+        static Grid Editor(TextBox input, string hint, bool multiline, double size = 13)
         {
             var grid = new Grid();
             input.Background = Brushes.Transparent;
             input.BorderThickness = new Thickness(0);
             input.FontFamily = View.Font;
-            input.FontSize = multiline ? 14 : 13;
+            input.FontSize = size;
             input.Foreground = View.Brush(View.Ink);
             input.VerticalContentAlignment = multiline ? VerticalAlignment.Top : VerticalAlignment.Center;
             input.AcceptsReturn = multiline;
@@ -204,24 +209,66 @@ namespace LingxiDesk
         static FrameworkElement Note(Zone z, Action persist, bool preview)
         {
             var root = new Border { Padding = new Thickness(15, 11, 15, 14), ClipToBounds = true };
+            double size = Math.Max(12, Math.Min(32, z.NoteSize));
+            double height = Math.Ceiling(size * 1.55);
             if (preview)
             {
                 bool empty = String.IsNullOrWhiteSpace(z.Text);
-                var body = View.Text(empty ? "还没有内容" : z.Text, 14, empty ? View.Muted : View.Ink);
+                var body = View.Text(empty ? "还没有内容" : z.Text, size, empty ? View.Muted : View.Ink);
                 body.VerticalAlignment = VerticalAlignment.Top;
                 body.TextWrapping = TextWrapping.Wrap;
-                body.LineHeight = 22;
+                body.LineHeight = height;
                 root.Child = body;
             }
             else
             {
                 var input = new TextBox { Text = z.Text ?? "", CaretBrush = View.Brush(View.Colors[z.Tint]) };
-                TextBlock.SetLineHeight(input, 23);
-                root.Child = Editor(input, "写点什么…", true);
+                TextBlock.SetLineHeight(input, height);
+                root.Child = Editor(input, "写点什么…", true, size);
                 // 先更新内存，再由外层合并写盘。重建窗口时不依赖失焦事件。
                 input.TextChanged += delegate { z.Text = input.Text; persist(); };
             }
             return root;
+        }
+
+        // 编辑器只替换当前行，不借用底部输入框。取消时原任务、完成状态和新增草稿均保持不变。
+        static void EditTask(DockPanel line, string original, Action<string> commit)
+        {
+            var controls = line.Children.Cast<UIElement>().ToArray();
+            var input = new TextBox {
+                Text = original ?? "", FontSize = 13, FontFamily = View.Font, Foreground = View.Brush(View.Ink),
+                TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center,
+                BorderBrush = View.Brush("#79A9D3"), Padding = new Thickness(4, 2, 4, 2),
+                MinHeight = 28, MaxHeight = 80, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                AllowDrop = false, ToolTip = "按回车保存，按 Esc 取消"
+            };
+            AutomationProperties.SetName(input, "编辑待办内容");
+            Action<bool> finish = delegate(bool save)
+            {
+                string value = input.Text.Trim();
+                if (save && value.Length == 0) { input.Focus(); return; }
+                line.Children.Clear();
+                foreach (var child in controls) line.Children.Add(child);
+                if (save && value != original) commit(value);
+                controls.Last().Focus();
+            };
+            var cancel = View.Tool("\uE711", "取消修改", delegate { finish(false); });
+            var accept = View.Tool("\uE73E", "保存修改", delegate { finish(true); });
+            accept.Background = View.Brush("#DFF3EB");
+            accept.IsEnabled = !String.IsNullOrWhiteSpace(input.Text);
+            input.TextChanged += delegate { accept.IsEnabled = !String.IsNullOrWhiteSpace(input.Text); };
+            input.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key != Key.Enter && e.Key != Key.Escape) return;
+                e.Handled = true;
+                finish(e.Key == Key.Enter);
+            };
+            line.Children.Clear();
+            View.Docked(line, cancel, Dock.Right);
+            View.Docked(line, accept, Dock.Right);
+            line.Children.Add(input);
+            input.Focus();
+            input.SelectAll();
         }
 
         static FrameworkElement Todo(Zone z, Action persist, bool preview)
@@ -241,7 +288,7 @@ namespace LingxiDesk
             var top = View.Docked(root, new DockPanel { Margin = new Thickness(2, 0, 0, 5) }, Dock.Top);
             View.Docked(top, summary); top.Children.Add(track);
             var rows = new StackPanel();
-            var empty = View.Text(preview ? "暂无待办" : "在下方添加第一项待办", 13, View.Muted);
+            var empty = View.Text("", 13, View.Muted);
             empty.HorizontalAlignment = HorizontalAlignment.Center;
             var body = new Grid { ClipToBounds = true };
             body.Children.Add(empty);
@@ -255,7 +302,9 @@ namespace LingxiDesk
                 summary.Text = done + " / " + tasks.Count + " 已完成";
                 filled.Width = new GridLength(done, GridUnitType.Star);
                 left.Width = new GridLength(Math.Max(1, tasks.Count) - done, GridUnitType.Star);
-                empty.Visibility = tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                empty.Text = tasks.Count > 0 ? "全部完成，已隐藏完成项" : preview ? "暂无待办" : "在下方添加第一项待办";
+                empty.Visibility = tasks.Count == 0 || (z.HideDone && done == tasks.Count)
+                    ? Visibility.Visible : Visibility.Collapsed;
             };
             Action<DeskTask> append = delegate(DeskTask task)
             {
@@ -280,29 +329,52 @@ namespace LingxiDesk
                     {
                         tasks.Remove(task); rows.Children.Remove(line); count(); persist();
                     });
-                    AutomationProperties.SetName(remove, "删除待办 " + task.Text);
-                    View.Docked(line, remove, Dock.Right);
                     var check = new CheckBox { Content = label, IsChecked = task.Done, Cursor = Cursors.Hand,
                         VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
                         Margin = new Thickness(2, 0, 0, 0) };
-                    AutomationProperties.SetName(check, task.Text);
+                    Button edit = null;
+                    Action describe = delegate
+                    {
+                        AutomationProperties.SetName(check, task.Text ?? "");
+                        AutomationProperties.SetName(remove, "删除待办 " + task.Text);
+                        AutomationProperties.SetName(edit, "编辑待办 " + task.Text);
+                    };
+                    Action begin = delegate
+                    {
+                        EditTask(line, task.Text, delegate(string value)
+                        {
+                            task.Text = label.Text = value;
+                            describe(); persist();
+                        });
+                    };
+                    edit = View.Tool("\uE70F", "编辑此项", begin);
+                    describe();
+                    View.Docked(line, remove, Dock.Right);
+                    View.Docked(line, edit, Dock.Right);
+                    check.KeyDown += delegate(object sender, KeyEventArgs e)
+                    {
+                        if (e.Key == Key.F2) { e.Handled = true; begin(); }
+                    };
                     RoutedEventHandler change = delegate
                     {
                         task.Done = check.IsChecked == true;
-                        style(); count(); persist();
+                        if (z.HideDone && task.Done) rows.Children.Remove(line);
+                        else style();
+                        count(); persist();
                     };
                     check.Checked += change; check.Unchecked += change;
                     line.Children.Add(check);
                 }
                 rows.Children.Add(line);
             };
+            var visible = tasks.Where(t => !z.HideDone || !t.Done);
             if (preview)
             {
-                foreach (var task in tasks.OrderBy(t => t.Done).Take(3)) append(task);
+                foreach (var task in visible.OrderBy(t => t.Done).Take(3)) append(task);
             }
             else
             {
-                foreach (var task in tasks) append(task);
+                foreach (var task in visible) append(task);
                 // 同一实例的草稿随组件一同保存，与已提交清单分开。
                 var input = new TextBox { Text = z.Text ?? "", CaretBrush = View.Brush(color) };
                 var field = Editor(input, "添加待办", false);

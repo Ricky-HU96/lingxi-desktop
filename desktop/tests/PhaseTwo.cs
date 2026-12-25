@@ -256,7 +256,7 @@ namespace LingxiDesk
             c.Home.Switch(true);
             var gallery = WidgetCatalog.Gallery(c);
             Arrange(gallery,990,140);
-            foreach (var def in WidgetCatalog.All) Click(gallery,"添加"+def.Name);
+            foreach (var def in WidgetCatalog.All.Where(d=>d.Kind!="weather")) Click(gallery,"添加"+def.Name);
             Check(c.Model.Widgets.Count==4 && c.VisiblePanels().Count==c.VisibleZones().Count+4,"组件未进入布局");
             var note = c.Model.Widgets.Single(w=>w.Kind=="note");
             var todo = c.Model.Widgets.Single(w=>w.Kind=="todo");
@@ -286,7 +286,7 @@ namespace LingxiDesk
             c.Home.Switch(true);
             Preview(c,Path.Combine(output,"组件中心预览.png"),true);
 
-            foreach (var def in WidgetCatalog.All) Click(gallery,"添加"+def.Name);
+            foreach (var def in WidgetCatalog.All.Where(d=>d.Kind!="weather")) Click(gallery,"添加"+def.Name);
             Check(c.Model.Widgets.Select(w=>w.Title).Distinct().Count()==8 &&
                 c.Model.Widgets.GroupBy(w=>w.Kind).All(g=>g.Count()==2),"重复添加的组件不独立");
             var second = c.Model.Widgets.Last(w=>w.Kind=="todo");

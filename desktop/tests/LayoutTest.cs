@@ -36,6 +36,9 @@ namespace LingxiDesk
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 Program.LoadIcon();
+                WeatherServiceTest.Run();
+                if (args.Length > 1 && args[1]=="--live-weather") WeatherServiceTest.Live();
+                BasicWidgetsTest.Run();
                 string path = Path.Combine(args[0], "隔离测试",Guid.NewGuid().ToString("N"));
                 string source = Path.Combine(path,"模拟桌面");
                 string data = Path.Combine(path,"布局");
@@ -104,6 +107,7 @@ namespace LingxiDesk
                     Check(!NativeDeskTestSideEffect(c), "测试过程中意外显示窗口");
                 }
                 PhaseTwo.Run(args[0],path,source,items);
+                PhaseThree.Run(args[0],path,source,items);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;

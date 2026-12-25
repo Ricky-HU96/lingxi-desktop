@@ -15,7 +15,7 @@ namespace LingxiDesk.Setup
     internal sealed class SetupEngine
     {
         internal const string Title = "灵犀桌面整理";
-        internal const string VersionText = "0.2.0";
+        internal const string VersionText = "0.3.0";
         private const string Owner = "LingxiDesk-547eb2c4-ecb7-44b5-9417-432958ba450a";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LingxiDesk";
         private const string AppName = "LingxiDesk.exe";
@@ -314,11 +314,12 @@ namespace LingxiDesk.Setup
         internal static void UpgradeTest(string package)
         {
             if (String.IsNullOrEmpty(package) || !Path.IsPathRooted(package) || Path.GetPathRoot(package).Length < 3)
-                throw new ArgumentException("请传入 0.1.0 安装包的绝对路径。");
+                throw new ArgumentException("请传入 0.1.0 或 0.2.0 安装包的绝对路径。");
             var file = FileVersionInfo.GetVersionInfo(package);
             if (file.ProductName != Title || file.CompanyName != "宇之语" ||
-                file.FileDescription != "灵犀桌面整理安装程序" || file.FileVersion != "0.1.0.0")
-                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 的原安装包。");
+                file.FileDescription != "灵犀桌面整理安装程序" ||
+                (file.FileVersion != "0.1.0.0" && file.FileVersion != "0.2.0.0"))
+                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 或 0.2.0 的原安装包。");
 
             // 只读反射读取旧程序的常量和内嵌文件，不能执行旧安装器的任何方法。
             var source = Assembly.ReflectionOnlyLoad(File.ReadAllBytes(package));
@@ -326,7 +327,7 @@ namespace LingxiDesk.Setup
             const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
             string owner = (string)type.GetField("Owner", flags).GetRawConstantValue();
             string version = (string)type.GetField("VersionText", flags).GetRawConstantValue();
-            if (owner != Owner || version != "0.1.0")
+            if (owner != Owner || file.FileVersion != version + ".0")
                 throw new InvalidDataException("旧安装包的安装标识或版本不一致。");
             byte[] app = Resource(source, AppName);
             byte[] helper = Resource(source, UninstallName);
@@ -343,16 +344,36 @@ namespace LingxiDesk.Setup
             string keep = Path.Combine(test.Root, "保留用户资料.txt");
             string settings = Path.Combine(test.testRoot, "LingxiDesk");
             string layout = Path.Combine(settings, "layout.xml");
-            byte[] initial = Encoding.UTF8.GetBytes("<Layout><Zones><Zone><Key>1</Key><Title>常用软件</Title></Zone></Zones></Layout>");
+            const string groups = "<Zones><Zone><Key>1</Key><Title>常用软件</Title><Locked>true</Locked></Zone></Zones>" +
+                "<Places><Placement><Item>资料</Item><Target>1</Target><Pinned>true</Pinned></Placement></Places>";
+            const string widgets = "<Widgets>" +
+                "<Zone><Key>n</Key><Title>记录</Title><Kind>note</Kind><Text>第一行&#xD;\n第二行</Text></Zone>" +
+                "<Zone><Key>t</Key><Title>清单</Title><Kind>todo</Kind><Text>未提交的草稿</Text>" +
+                "<Tasks><DeskTask><Text>核对样稿</Text><Done>true</Done></DeskTask></Tasks></Zone>" +
+                "<Zone><Key>c</Key><Title>时钟</Title><Kind>clock</Kind><Archived>true</Archived></Zone>" +
+                "<Zone><Key>d</Key><Title>月历</Title><Kind>calendar</Kind><Placed>true</Placed><Left>72</Left></Zone>" +
+                "</Widgets>";
+            byte[] first = Encoding.UTF8.GetBytes("<Layout>" + groups + "</Layout>");
+            byte[] initial = version == "0.1.0" ? first :
+                Encoding.UTF8.GetBytes("<Layout><Theme>night</Theme>" + groups + widgets + "</Layout>");
+            var preserved = new Dictionary<string, byte[]> {
+                { layout, initial }, { layout + ".bak", Encoding.UTF8.GetBytes("<Layout><Auto>false</Auto></Layout>") }
+            };
+            if (version != "0.1.0") preserved.Add(layout + ".v010", first);
             const string sample = "不可覆盖";
             Action verifyData = delegate {
-                if (!File.ReadAllBytes(layout).SequenceEqual(initial) || File.ReadAllText(keep) != sample)
-                    throw new IOException("用户资料或分区布局发生了变化。");
+                if (Directory.GetFileSystemEntries(settings).Length != preserved.Count ||
+                    preserved.Any(p => !File.ReadAllBytes(p.Key).SequenceEqual(p.Value)))
+                    throw new IOException("布局、组件或历史备份发生了变化。");
+            };
+            Action verifyAll = delegate {
+                verifyData();
+                if (File.ReadAllText(keep) != sample) throw new IOException("原有用户资料发生了变化。");
             };
             try
             {
                 Directory.CreateDirectory(settings);
-                File.WriteAllBytes(layout, initial);
+                foreach (var pair in preserved) File.WriteAllBytes(pair.Key, pair.Value);
                 File.WriteAllText(keep, sample);
                 File.WriteAllText(test.App, sample);
                 bool refused = false;
@@ -365,7 +386,7 @@ namespace LingxiDesk.Setup
                 File.WriteAllBytes(test.App, oldApp);
                 File.WriteAllBytes(test.Uninstaller, oldHelper);
                 File.WriteAllBytes(test.Receipt, receipt);
-                if (version == "0.1.0") VerifyProgramVersions(test, version);
+                if (version != "0.0.1") VerifyProgramVersions(test, version);
                 test.Validate(false);
                 // 锁定最后一步的安装记录，使前两个程序已经替换后才失败，核对两个文件和记录都能恢复。
                 refused = false;
@@ -379,13 +400,13 @@ namespace LingxiDesk.Setup
                     !File.ReadAllBytes(test.Receipt).SequenceEqual(receipt) ||
                     Directory.GetFileSystemEntries(test.Root).Length != 4)
                     throw new IOException("未能在升级失败后恢复旧版。");
-                verifyData();
+                verifyAll();
                 test.Apply(false);
                 VerifyInstalled(test);
-                verifyData();
+                verifyAll();
                 test.Apply(false);
                 VerifyInstalled(test);
-                verifyData();
+                verifyAll();
                 File.WriteAllText(test.App, sample);
                 refused = false;
                 try { test.Apply(true); }
@@ -393,7 +414,7 @@ namespace LingxiDesk.Setup
                 if (!refused || File.ReadAllText(test.App) != sample) throw new IOException("已修改文件保护失败。");
                 File.WriteAllBytes(test.App, Resource(AppName));
                 test.Apply(true);
-                verifyData();
+                verifyAll();
                 if (Directory.GetFileSystemEntries(test.Root).Length != 1)
                     throw new IOException("卸载后的目录内容异常。");
                 File.Delete(keep);
@@ -401,12 +422,12 @@ namespace LingxiDesk.Setup
                 VerifyInstalled(test);
                 test.Apply(true);
                 if (Directory.Exists(test.Root)) throw new IOException("空安装目录清理失败。");
-                if (!File.ReadAllBytes(layout).SequenceEqual(initial)) throw new IOException("卸载后布局发生了变化。");
-                Console.WriteLine("隔离验证通过：同名保护、安装、逐字节比对、升级失败回滚、重复升级、卸载、保留布局和其他文件。");
+                verifyData();
+                Console.WriteLine("隔离验证通过，同名保护、安装、逐字节比对、升级失败回滚、重复升级和卸载均符合预期。布局、历史备份和无关文件保持原样。");
             }
             finally
             {
-                foreach (var file in new[] { test.App, test.Uninstaller, test.Receipt, keep, layout })
+                foreach (var file in new[] { test.App, test.Uninstaller, test.Receipt, keep }.Concat(preserved.Keys))
                     if (File.Exists(file)) File.Delete(file);
                 RemoveIfEmpty(test.Root);
                 RemoveIfEmpty(Path.GetDirectoryName(test.Root));

@@ -60,7 +60,7 @@ namespace LingxiDesk
                     screens = PlacementGrid.Signature();
                     foreach (var panel in Windows.Values) panel.Position();
                 }
-                if (++ticks % 15 == 0) Read(false);
+                if (++ticks % 15 == 0) { Read(false); PollWeather(); }
             };
         }
 
@@ -235,6 +235,7 @@ namespace LingxiDesk
 
         internal void Update()
         {
+            PruneWeather();
             Home.Refresh();
             if (!Active) return;
             var visible = VisiblePanels();
@@ -265,6 +266,7 @@ namespace LingxiDesk
                 }
                 else w.Bind(z);
             }
+            PollWeather();
             SaveLater();
         }
 
@@ -324,6 +326,7 @@ namespace LingxiDesk
         {
             Active = false;
             WidgetsOnly = false;
+            PruneWeather(true);
             if (native != null) { native.Dispose(); native = null; }
             foreach (var w in Windows.Values.ToList()) w.Dismiss();
             Windows.Clear();
@@ -347,6 +350,7 @@ namespace LingxiDesk
             View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { z.Locked = !z.Locked; }); });
             View.Menu(menu, (z.Fold ? "展开" : "折叠") + (z.IsWidget ? "组件" : "分区"), delegate { Change(delegate { z.Fold = !z.Fold; }); });
             if (!z.IsWidget) AddThemeMenu(menu, z);
+            else WidgetSettings(menu,z,Window.GetWindow(target));
             var colors = View.Menu(menu, z.IsWidget ? "组件颜色" : "分区颜色", null);
             for (int j = 0; j < View.Labels.Length; j++)
             {

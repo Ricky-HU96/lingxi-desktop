@@ -55,7 +55,8 @@ namespace LingxiDesk.Setup
         [STAThread]
         private static int Main(string[] args)
         {
-            bool preview = args.Length == 2 && args[0] == "--preview";
+            bool previewUpdate = !Remove && args.Length == 2 && args[0] == "--preview-upgrade";
+            bool preview = previewUpdate || (args.Length == 2 && args[0] == "--preview");
             bool upgradeTest = args.Length == 2 && args[0] == "--upgrade-test";
             bool test = upgradeTest || (args.Length == 1 && args[0] == "--self-test");
             try
@@ -82,7 +83,7 @@ namespace LingxiDesk.Setup
                 if (!preview && HandOff(engine, args)) return 0;
 #endif
                 var application = new Application();
-                var window = MakeWindow(engine, preview);
+                var window = MakeWindow(engine, preview, previewUpdate);
                 if (preview)
                 {
                     Preview((FrameworkElement)window.Content, args[1]);
@@ -98,7 +99,7 @@ namespace LingxiDesk.Setup
             }
         }
 
-        private static Window MakeWindow(SetupEngine engine, bool preview)
+        private static Window MakeWindow(SetupEngine engine, bool preview, bool previewUpdate)
         {
             Window window;
             using (var stream = new MemoryStream(SetupEngine.Resource("Setup.xaml")))
@@ -109,7 +110,7 @@ namespace LingxiDesk.Setup
                 window.Icon = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
                 ((Image)window.FindName("Logo")).Source = window.Icon;
             }
-            bool upgrade = !Remove && !preview && engine.Installed;
+            bool upgrade = !Remove && (preview ? previewUpdate : engine.Installed);
             string action = Remove ? "卸载" : (upgrade ? "更新" : "安装");
             window.Title = action + SetupEngine.Title;
             var heading = (TextBlock)window.FindName("Heading");
@@ -123,8 +124,8 @@ namespace LingxiDesk.Setup
             ((TextBlock)window.FindName("Subtitle")).Text = "版本 " + SetupEngine.VersionText + "    ·    仅当前用户";
             folder.Text = preview ? @"C:\Users\示例\AppData\Local\Programs\LingxiDesk" : engine.Root;
             description.Text = Remove
-                ? "将移除程序和开始菜单快捷方式。\n你的桌面文件、分组和个人设置都会保留。"
-                : (upgrade ? "将在当前目录更新程序，保留已有分组和个人设置。" : "安装完成后，可从开始菜单打开应用。") +
+                ? "将移除程序和开始菜单快捷方式。\n桌面文件、分组、组件内容和个人设置都会保留。"
+                : (upgrade ? "将在原位置更新程序，保留分组、组件内容和个人设置。" : "安装完成后，可从开始菜单打开应用。") +
                   "\n不会创建桌面快捷方式，也不会设置开机自启。";
             if (Remove) launch.Visibility = Visibility.Collapsed;
             confirm.Content = "确认" + action;

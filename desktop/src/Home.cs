@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.2.0", 12, View.Muted);
+            var ver = View.Text("0.3.0", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -235,7 +235,7 @@ namespace LingxiDesk
             }
             UpdatePicks();
             Status(!String.IsNullOrEmpty(c.LastMessage) ? c.LastMessage : !c.Ready ? "正在准备桌面…" :
-                WidgetsPage ? "组件内容保存在本机。移除后可在「已移除」中恢复。" :
+                WidgetsPage ? "点「…」设置组件。天气按所选城市联网更新，其余组件可离线使用。" :
                 c.WidgetsOnly ? "当前仅显示组件。先收起全部组件，再启用桌面整理，即可一起显示分区和组件。" :
                 (c.Model.Auto ? "新图标自动分类" : "新图标进入未分类") + "    ·    Ctrl 点选，Shift 连选，拖动或右键移动。原文件位置保持不变。");
         }

@@ -26,9 +26,16 @@ namespace LingxiDesk
         public bool Archived;
         public string Text = "";
         public List<DeskTask> Tasks = new List<DeskTask>();
+        public bool Clock12, ClockSeconds, NoSecondHand, HideDone;
+        public int NoteSize = 14;
+        public WeatherCity City;
+        public WeatherReport Forecast;
+        public long UpdatedUtc;
+        public bool Paused;
+        public int RefreshMinutes = 30;
         internal bool IsWidget { get { return !String.IsNullOrEmpty(Kind); } }
         internal double MinWidth { get { return IsWidget ? 272 : 206; } }
-        internal double MinHeight { get { return IsWidget ? (Kind == "clock" ? 202 : 252) : 132; } }
+        internal double MinHeight { get { return IsWidget ? (Kind == "clock" ? 202 : Kind == "weather" ? 270 : 252) : 132; } }
         public Zone Copy()
         {
             var zone = (Zone)MemberwiseClone();
@@ -47,6 +54,7 @@ namespace LingxiDesk
     // 图标只保存稳定标识与分区关系。组件文字保存在本机布局内，原文件不参与写入。
     public sealed class Layout
     {
+        public int FormatVersion;
         public bool Auto = true;
         public int Size = 36;
         public int Opacity = 91;
@@ -76,6 +84,12 @@ namespace LingxiDesk
                 {
                     previous.Text = w.Text;
                     previous.Tasks = w.Tasks.Select(t => t.Copy()).ToList();
+                    // 城市与预报对象只整体替换。撤销其他布局变更时保留同一城市的新预报。
+                    if (previous.City != null && previous.City == w.City && previous.UpdatedUtc < w.UpdatedUtc)
+                    {
+                        previous.UpdatedUtc = w.UpdatedUtc;
+                        previous.Forecast = w.Forecast;
+                    }
                 }
                 else if (w.Tasks.Count > 0 || !String.IsNullOrEmpty(w.Text))
                 {
@@ -183,6 +197,16 @@ namespace LingxiDesk
             Size = Math.Max(24, Math.Min(Size, 64));
             Opacity = Math.Max(50, Math.Min(Opacity, 100));
             foreach (var z in Zones.Concat(Widgets)) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
+            foreach (var w in Widgets)
+            {
+                if (!new [] { 12,14,16,18,20 }.Contains(w.NoteSize)) w.NoteSize = 14;
+                if (w.Kind != "weather") continue;
+                if (w.RefreshMinutes != 15 && w.RefreshMinutes != 30 && w.RefreshMinutes != 60) w.RefreshMinutes = 30;
+                if (w.City != null && !WeatherService.Valid(w.City)) w.City = null;
+                if (w.City == null || w.Forecast == null || !WeatherService.Valid(w.Forecast) ||
+                    w.UpdatedUtc <= 0 || w.UpdatedUtc > DateTime.MaxValue.Ticks)
+                { w.Forecast = null; w.UpdatedUtc = 0; }
+            }
         }
     }
 
@@ -209,8 +233,11 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (path == file && !File.Exists(file + ".v010") && !File.ReadAllText(file).Contains("<Widgets"))
-                            File.Copy(file, file + ".v010", false);
+                        if (result.FormatVersion == 0)
+                        {
+                            string original = file + (File.ReadAllText(path).Contains("<Widgets") ? ".v020" : ".v010");
+                            if (!File.Exists(original)) File.Copy(path, original, false);
+                        }
                         if (path != file) warning = "上次布局损坏，已读取备份。";
                         return result;
                     }
@@ -228,6 +255,7 @@ namespace LingxiDesk
         internal void Save(Layout model)
         {
             model.Validate();
+            model.FormatVersion = 3;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

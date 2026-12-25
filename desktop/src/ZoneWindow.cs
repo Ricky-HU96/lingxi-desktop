@@ -167,8 +167,9 @@ namespace LingxiDesk
         public void Bind(Zone z)
         {
             // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
-            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Opacity, z.Title);
-            if (z.IsWidget && zone == z && widgetStyle == style) { Position(); return; }
+            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Opacity,
+                z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.Title);
+            if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
             widgetStyle = style;
             zone = z; Title = "灵犀桌面 · " + z.Title;
             var old = Content as FrameworkElement;
@@ -264,7 +265,8 @@ namespace LingxiDesk
             string glyph = z.IsWidget ? WidgetCatalog.Get(z.Kind).Icon : "\uE8B7";
             View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, theme.Accent(z))).Margin = new Thickness(0,0,8,0);
             if (!z.IsWidget) View.Docked(title, View.Text(items.Count.ToString(), 12, theme.Muted), Dock.Right).Margin = new Thickness(5,0,5,0);
-            title.Children.Add(View.Text(z.Title, 14, theme.Ink, true));
+            string caption = z.Fold && z.City != null ? z.Title + " · " + z.City.Name : z.Title;
+            title.Children.Add(View.Text(caption, 14, theme.Ink, true));
             header.Children.Add(title);
             if (z.Fold || (!z.IsWidget && items.Count == 0))
             {
@@ -274,6 +276,7 @@ namespace LingxiDesk
                 if (z.Fold && desktop) empty.Visibility = Visibility.Collapsed;
                 dock.Children.Add(empty);
             }
+            else if (z.Kind=="weather") dock.Children.Add(WeatherCard.Build(c,z,!desktop));
             else if (z.IsWidget) dock.Children.Add(WidgetContent.Build(z, c.SaveLater, !desktop));
             else
             {
