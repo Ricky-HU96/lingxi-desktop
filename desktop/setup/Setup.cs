@@ -1,0 +1,186 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+[assembly: AssemblyCompany("宇之语")]
+[assembly: AssemblyProduct("灵犀桌面整理")]
+[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+#if UNINSTALL
+[assembly: AssemblyTitle("灵犀桌面整理卸载程序")]
+#else
+[assembly: AssemblyTitle("灵犀桌面整理安装程序")]
+#endif
+
+namespace LingxiDesk.Setup
+{
+    internal static class Program
+    {
+#if UNINSTALL
+        private static readonly bool Remove = true;
+
+        // 运行中的程序文件不能直接移除。由临时副本接管窗口，原进程立即退出。
+        private static bool HandOff(SetupEngine engine, string[] args)
+        {
+            string here = Assembly.GetExecutingAssembly().Location;
+            if (args.Length == 0 && String.Equals(here, engine.Uninstaller, StringComparison.OrdinalIgnoreCase))
+            {
+                string copy = Path.Combine(Path.GetTempPath(), "LingxiDesk-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
+                File.Copy(here, copy, false);
+                Process.Start(new ProcessStartInfo(copy, "--remove")
+                {
+                    UseShellExecute = false, WorkingDirectory = Path.GetTempPath()
+                });
+                return true;
+            }
+            if (args.Length != 1 || args[0] != "--remove" ||
+                !String.Equals(Path.GetDirectoryName(here), Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ||
+                !File.ReadAllBytes(here).SequenceEqual(File.ReadAllBytes(engine.Uninstaller)))
+                throw new IOException("请从开始菜单或系统设置中的「已安装的应用」打开卸载程序。");
+            return false;
+        }
+#else
+        private static readonly bool Remove = false;
+#endif
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            bool preview = args.Length == 2 && args[0] == "--preview";
+            bool test = args.Length == 1 && args[0] == "--self-test";
+            try
+            {
+                if (test || preview)
+                {
+                    var utf8 = new UTF8Encoding(false);
+                    Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
+                    Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
+                }
+#if UNINSTALL
+                if (test) return 2;
+#else
+                if (test)
+                {
+                    SetupEngine.SelfTest();
+                    return 0;
+                }
+                if (!preview && args.Length != 0) return 2;
+#endif
+                var engine = new SetupEngine();
+#if UNINSTALL
+                if (!preview && HandOff(engine, args)) return 0;
+#endif
+                var application = new Application();
+                var window = MakeWindow(engine, preview);
+                if (preview)
+                {
+                    Preview((FrameworkElement)window.Content, args[1]);
+                    return 0;
+                }
+                return application.Run(window);
+            }
+            catch (Exception ex)
+            {
+                if (test || preview) Console.Error.WriteLine(ex.ToString());
+                else MessageBox.Show(ex.Message, SetupEngine.Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return 1;
+            }
+        }
+
+        private static Window MakeWindow(SetupEngine engine, bool preview)
+        {
+            Window window;
+            using (var stream = new MemoryStream(SetupEngine.Resource("Setup.xaml")))
+                window = (Window)XamlReader.Load(stream);
+            using (var stream = new MemoryStream(SetupEngine.Resource("Setup.ico")))
+            {
+                var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                window.Icon = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
+                ((Image)window.FindName("Logo")).Source = window.Icon;
+            }
+            bool upgrade = !Remove && !preview && engine.Installed;
+            string action = Remove ? "卸载" : (upgrade ? "更新" : "安装");
+            window.Title = action + SetupEngine.Title;
+            var heading = (TextBlock)window.FindName("Heading");
+            var description = (TextBlock)window.FindName("Description");
+            var folder = (TextBlock)window.FindName("Folder");
+            var pathTitle = (TextBlock)window.FindName("PathTitle");
+            var confirm = (Button)window.FindName("Confirm");
+            var cancel = (Button)window.FindName("Cancel");
+            var launch = (CheckBox)window.FindName("Launch");
+            heading.Text = window.Title;
+            ((TextBlock)window.FindName("Subtitle")).Text = "版本 " + SetupEngine.VersionText + "    ·    仅当前用户";
+            folder.Text = preview ? @"C:\Users\示例\AppData\Local\Programs\LingxiDesk" : engine.Root;
+            description.Text = Remove
+                ? "将移除程序和开始菜单快捷方式。\n你的桌面文件、分组和个人设置都会保留。"
+                : (upgrade ? "将在当前目录更新程序，保留已有分组和个人设置。" : "安装完成后，可从开始菜单打开应用。") +
+                  "\n不会创建桌面快捷方式，也不会设置开机自启。";
+            if (Remove) launch.Visibility = Visibility.Collapsed;
+            confirm.Content = "确认" + action;
+            cancel.Click += delegate { window.Close(); };
+            confirm.Click += delegate
+            {
+                confirm.IsEnabled = false;
+                try { engine.Apply(Remove); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(window, ex.Message, action + "未完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    confirm.IsEnabled = true;
+                    return;
+                }
+                if (!Remove && launch.IsChecked == true)
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(engine.App) { WorkingDirectory = engine.Root, UseShellExecute = false });
+                        window.Close();
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(window, "已完成安装，请稍后从开始菜单打开应用。\n" + ex.Message,
+                            "暂时无法启动", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                }
+                heading.Text = action + "完成";
+                confirm.Visibility = Visibility.Collapsed;
+                launch.Visibility = Visibility.Collapsed;
+                cancel.Margin = new Thickness(0);
+                cancel.Content = "完成";
+                cancel.Focus();
+                if (Remove)
+                {
+                    pathTitle.Text = "已保留个人设置";
+                    folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LingxiDesk");
+                    description.Text = "程序已卸载。重新安装后可以继续使用已有设置。";
+                }
+                else description.Text = "现在可以在开始菜单搜索「灵犀桌面整理」打开应用。";
+            };
+            return window;
+        }
+
+        private static void Preview(FrameworkElement content, string path)
+        {
+            if (!Path.IsPathRooted(path) || !String.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("请传入新图片的绝对路径。");
+            content.Measure(new Size(content.Width, Double.PositiveInfinity));
+            content.Arrange(new Rect(content.DesiredSize));
+            content.UpdateLayout();
+            var image = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth), (int)Math.Ceiling(content.ActualHeight),
+                96, 96, PixelFormats.Pbgra32);
+            image.Render(content);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) encoder.Save(file);
+        }
+    }
+}

@@ -1,0 +1,6 @@
+/desktop/build/
+/desktop/dist/
+/desktop/setup/build/
+*.user
+*.suo
+.vs/
