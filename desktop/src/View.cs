@@ -124,7 +124,7 @@ namespace LingxiDesk
             var accept = Button("确定", null, delegate {
                 if (box.Text.Trim().Length == 0 || taken(box.Text.Trim()))
                 {
-                    error.Text = "请填写未使用的分区名称"; error.Foreground = Brush("#A33625"); box.Focus(); return;
+                    error.Text = "请填写未使用的名称"; error.Foreground = Brush("#A33625"); box.Focus(); return;
                 }
                 dialog.DialogResult = true;
             }, true);

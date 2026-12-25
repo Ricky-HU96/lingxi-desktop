@@ -12,8 +12,8 @@ using System.Windows.Media.Imaging;
 
 [assembly: AssemblyCompany("宇之语")]
 [assembly: AssemblyProduct("灵犀桌面整理")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion(LingxiDesk.Setup.SetupEngine.VersionText + ".0")]
+[assembly: AssemblyFileVersion(LingxiDesk.Setup.SetupEngine.VersionText + ".0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 #if UNINSTALL
 [assembly: AssemblyTitle("灵犀桌面整理卸载程序")]
@@ -56,7 +56,8 @@ namespace LingxiDesk.Setup
         private static int Main(string[] args)
         {
             bool preview = args.Length == 2 && args[0] == "--preview";
-            bool test = args.Length == 1 && args[0] == "--self-test";
+            bool upgradeTest = args.Length == 2 && args[0] == "--upgrade-test";
+            bool test = upgradeTest || (args.Length == 1 && args[0] == "--self-test");
             try
             {
                 if (test || preview)
@@ -70,7 +71,8 @@ namespace LingxiDesk.Setup
 #else
                 if (test)
                 {
-                    SetupEngine.SelfTest();
+                    if (upgradeTest) SetupEngine.UpgradeTest(args[1]);
+                    else SetupEngine.SelfTest();
                     return 0;
                 }
                 if (!preview && args.Length != 0) return 2;

@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+
+namespace LingxiDesk
+{
+    internal sealed class WidgetCatalog
+    {
+        internal readonly string Kind, Name, Icon, Description;
+        internal readonly int Tint, Height;
+        WidgetCatalog(string kind, string name, string icon, string description, int tint, int height)
+        {
+            Kind = kind; Name = name; Icon = icon; Description = description; Tint = tint; Height = height;
+        }
+        internal static readonly WidgetCatalog[] All = {
+            new WidgetCatalog("clock","时钟","\uE823","本地时间与日期",0,206),
+            new WidgetCatalog("calendar","月历","\uE787","翻月和今天",1,294),
+            new WidgetCatalog("note","便签","\uE70B","边写边保存",3,256),
+            new WidgetCatalog("todo","待办清单","\uE9D5","勾选并查看进度",2,286)
+        };
+        internal static bool Known(string kind) { return All.Any(w=>w.Kind == kind); }
+        internal static WidgetCatalog Get(string kind) { return All.First(w=>w.Kind == kind); }
+
+        internal static FrameworkElement Gallery(DeskController c)
+        {
+            var shell = new StackPanel { Margin = new Thickness(6,0,6,6) };
+            var gallery = new UniformGrid { Columns = 4, Margin = new Thickness(-5,0,-5,14) };
+            foreach (var descriptor in All)
+            {
+                var def = descriptor;
+                var button = View.Button("添加"+def.Name, null, delegate { c.AddWidget(def.Kind); });
+                button.Margin = new Thickness(5,0,5,0);
+                button.Padding = new Thickness(10,14,10,14);
+                var row = View.Row();
+                row.Children.Add(new Border { Background = View.Brush(View.Tints[def.Tint]), Padding = new Thickness(9),
+                    CornerRadius = new CornerRadius(10), Child = View.Symbol(def.Icon,20,View.Colors[def.Tint]) });
+                var text = new StackPanel { Margin = new Thickness(9,0,8,0) };
+                text.Children.Add(View.Text(def.Name,14,View.Ink,true));
+                text.Children.Add(View.Text(def.Description,11,View.Muted));
+                row.Children.Add(text);
+                row.Children.Add(View.Symbol("\uE710",14,View.Blue));
+                button.Content = row;
+                gallery.Children.Add(button);
+            }
+            shell.Children.Add(gallery);
+            var line = new DockPanel();
+            var removed = c.Model.Widgets.Where(w=>w.Archived && Known(w.Kind)).ToList();
+            if (removed.Count > 0)
+            {
+                Button show = View.Button("已移除（" + removed.Count + "）","\uE81C",delegate { },false,true);
+                show.Click += delegate {
+                    var menu = new ContextMenu();
+                    foreach (var item in removed)
+                    {
+                        var widget = item;
+                        View.Menu(menu, "恢复「"+widget.Title+"」",delegate { c.RestoreWidget(widget); });
+                    }
+                    View.Popup(show,menu);
+                };
+                View.Docked(line,show,Dock.Right);
+            }
+            line.Children.Add(View.Text(c.Active ? "点击上方组件即可添加。直接在桌面编辑，拖动标题栏摆放。" :
+                "可重复添加同类组件。选「仅显示组件」可保留系统图标，直接在桌面编辑。",13,View.Muted));
+            shell.Children.Add(line);
+            return shell;
+        }
+    }
+
+    internal sealed partial class DeskController
+    {
+        internal void OpenWidgets()
+        {
+            Show();
+            Home.Switch(true);
+        }
+        internal void AddWidget(string kind)
+        {
+            Change(delegate { Model.AddWidget(kind); });
+            Home.ScrollLast();
+        }
+        internal void HideWidget(Zone z)
+        {
+            Change(delegate { z.Archived = true; });
+            Home.Status("已移除「"+z.Title+"」，可在组件中心的「已移除」中恢复。");
+        }
+        internal void RestoreWidget(Zone z)
+        {
+            Change(delegate { z.Archived = false; z.Fold = false; });
+        }
+    }
+}

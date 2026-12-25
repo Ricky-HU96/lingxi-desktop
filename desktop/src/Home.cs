@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace LingxiDesk
@@ -12,9 +14,15 @@ namespace LingxiDesk
         readonly DockPanel top = new DockPanel();
         readonly TextBlock status = View.Text("", 12, View.Muted);
         readonly UniformGrid groups = new UniformGrid { Columns = 2 };
-        readonly StackPanel commands = View.Row();
+        readonly WrapPanel commands = new WrapPanel();
+        readonly StackPanel picking = View.Row();
+        readonly TextBlock picked = View.Text("",13,View.Blue,true);
+        readonly Button move, release;
+        readonly StackPanel body = new StackPanel();
+        Button multi, undo;
         readonly ScrollViewer scroll;
-        internal bool ClosingApp;
+        internal bool ClosingApp, WidgetsPage;
+        bool hasInbox;
 
         internal Home(DeskController controller)
         {
@@ -34,15 +42,33 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.1.0", 12, View.Muted);
+            var ver = View.Text("0.2.0", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
-            bottom.Children.Add(status);
+            var footer = new Grid();
+            footer.Children.Add(status);
+            picked.Margin = new Thickness(0,0,14,0);
+            picking.Children.Add(picked);
+            move = View.Button("移动到…", "\uE8DE", delegate {
+                var menu = new ContextMenu();
+                c.Destinations(menu,c.PickedFor(null));
+                View.Popup(move,menu);
+            },true);
+            release = View.Button("移出分区", "\uE8A7", delegate { c.MoveItems(c.PickedFor(null),null,null); });
+            release.ToolTip = "将已选图标放入「未分类」";
+            picking.Children.Add(move); picking.Children.Add(release);
+            picking.Children.Add(View.Button("取消选择",null,c.ClearPicks,false,true));
+            footer.Children.Add(picking);
+            bottom.Children.Add(footer);
             View.Docked(root,new Border { Child = bottom, Background = Brushes.White, BorderBrush = View.Brush("#DFE7F1"),
                 BorderThickness = new Thickness(0,1,0,0), Padding = new Thickness(26,7,18,7) }, Dock.Bottom);
-            scroll = new ScrollViewer { Content = groups, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(18,0,18,14) };
             root.Children.Add(scroll);
             SizeChanged += delegate { groups.Columns = ActualWidth >= 1330 ? 3 : ActualWidth < 720 ? 1 : 2; };
+            KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Escape) { c.ClearPicks(); e.Handled = true; }
+                if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { c.Undo(); e.Handled = true; }
+            };
             Closing += delegate(object s, System.ComponentModel.CancelEventArgs e) {
                 if (ClosingApp) return;
                 e.Cancel = true;
@@ -52,6 +78,37 @@ namespace LingxiDesk
         }
 
         internal void Status(string value) { status.Text = value; status.ToolTip = value; }
+        internal void Switch(bool widgets)
+        {
+            c.ClearPicks();
+            WidgetsPage = widgets;
+            Refresh();
+            scroll.ScrollToTop();
+        }
+
+        internal void ScrollLast()
+        {
+            Dispatcher.BeginInvoke(new Action(scroll.ScrollToEnd),System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
+        internal void UpdatePicks()
+        {
+            bool show = !WidgetsPage && (c.Picking || c.Selected.Count > 0);
+            status.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            picking.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            picked.Text = c.Selected.Count == 0 ? "点击图标进行多选" : "已选 " + c.Selected.Count + " 项";
+            move.IsEnabled = c.Selected.Count > 0;
+            release.IsEnabled = c.Selected.Any(id => {
+                var z = c.Model.Find(c.Model.For(id));
+                return z != null && z.Type != Layout.Inbox;
+            });
+            if (multi != null) multi.Background = c.Picking ? View.Brush("#D4EBFF") : Brushes.White;
+        }
+
+        internal void UpdateUndo()
+        {
+            if (undo != null) undo.IsEnabled = c.CanUndo;
+        }
 
         void Preferences(FrameworkElement origin)
         {
@@ -71,16 +128,19 @@ namespace LingxiDesk
                 View.Menu(opacity, v + "%", delegate { c.Change(delegate { c.Model.Opacity = v; }); }, v == c.Model.Opacity);
             }
             View.Menu(menu, "使用说明", delegate {
-                View.Notice("双击打开图标，右键可移动或按类型重新归类。\n\n手动移动的图标会保留分组。一键分类仅整理未手动指定的图标。关闭自动分类后，新图标会进入「未分类」。\n\n启用后拖动标题栏移动分区，双击标题折叠，拖右下角调整大小。「…」菜单可更改颜色、锁定位置或打开面板。\n\n点击还原或退出即可恢复原桌面。已保存的分区供下次使用。");
+                View.Notice("双击打开图标。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，拖动标题移动，双击折叠，拖右下角调整大小。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
             });
             View.Popup(origin, menu);
         }
 
         internal void Refresh()
         {
-            top.Children.Clear(); commands.Children.Clear();
-            var action = View.Button(c.Active ? "还原系统桌面" : "启用桌面整理", c.Active ? "\uE7A7" : "\uE8A9", c.Toggle, true);
-            action.IsEnabled = c.Ready;
+            top.Children.Clear(); commands.Children.Clear(); body.Children.Clear(); groups.Children.Clear();
+            var zones = c.VisibleZones();
+            var widgets = c.Model.Widgets.Where(w => !w.Archived && WidgetCatalog.Known(w.Kind)).ToList();
+            multi = null;
+            var action = View.Button(c.WidgetsOnly ? "收起全部组件" : c.Active ? "还原系统桌面" : "启用桌面整理", c.Active ? "\uE7A7" : "\uE8A9", c.Toggle, true);
+            action.IsEnabled = c.Ready || c.Active;
             action.Margin = new Thickness(10,0,0,0); action.Padding = new Thickness(17,12,17,12);
             action.VerticalAlignment = VerticalAlignment.Center;
             View.Docked(top, action, Dock.Right);
@@ -90,47 +150,94 @@ namespace LingxiDesk
                 hide.VerticalAlignment = VerticalAlignment.Center;
                 View.Docked(top, hide, Dock.Right);
             }
+            var switcher = View.Button(WidgetsPage ? "返回分区" : "组件中心", WidgetsPage ? "\uE72B" : "\uECAA", delegate { Switch(!WidgetsPage); });
+            switcher.VerticalAlignment = VerticalAlignment.Center;
+            View.Docked(top,switcher,Dock.Right);
             var mark = new Image { Width = 48, Height = 48, Source = View.AppIcon, Margin = new Thickness(0,0,16,0) };
             View.Docked(top, mark);
             var headings = new StackPanel();
             var headline = View.Row();
-            headline.Children.Add(View.Text("桌面分区", 23, View.Ink, true));
+            headline.Children.Add(View.Text(WidgetsPage ? "组件中心" : "桌面分区", 23, View.Ink, true));
             headline.Children.Add(new Border { Background = View.Brush(c.Active ? "#DCF6EE" : "#E7F1FD"),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(10,3,10,3), Margin = new Thickness(12,1,0,0),
-                VerticalAlignment = VerticalAlignment.Center, Child = View.Text(c.Active ? "已启用" : "预览中", 12, c.Active ? "#086756" : View.Blue, true) });
+                VerticalAlignment = VerticalAlignment.Center, Child = View.Text(c.WidgetsOnly ? "仅组件" : c.Active ? "已启用" : "预览中", 12, c.Active ? "#086756" : View.Blue, true) });
             headings.Children.Add(headline);
-            var hint = View.Text(c.Ready ? c.Items.Count + " 个图标  ·  " + c.Model.Zones.Count + " 个分区     " +
-                (c.Active ? "关闭面板后，分区继续显示。" : "尚未改变系统桌面，拖动图标即可分组。") : "正在读取桌面图标…", 13, View.Muted);
+            var hint = View.Text(c.Ready ? c.Items.Count + " 个图标  ·  " + zones.Count + " 个分区  ·  " +
+                widgets.Count + " 个组件" : "正在读取桌面图标…", 13, View.Muted);
             hint.Margin = new Thickness(0,5,0,0);
             headings.Children.Add(hint); top.Children.Add(headings);
-            var classify = View.Button("一键分类", "\uE945", delegate {
-                c.Change(delegate { c.Model.Sync(new System.Collections.Generic.List<DeskItem>(c.Items.Values), true); });
-                Status("已按类型整理，手动分组已保留。");
-            });
-            classify.IsEnabled = c.Ready;
-            var undo = View.Button("撤销", "\uE7A7", c.Undo);
-            undo.IsEnabled = c.CanUndo;
-            commands.Children.Add(classify);
-            commands.Children.Add(View.Button("新建分区", "\uE8F4", delegate {
-                int prior = c.Model.Zones.Count; c.EditZone(null);
-                if (c.Model.Zones.Count > prior) scroll.ScrollToEnd();
-            }));
+            if (!WidgetsPage)
+            {
+                var classify = View.Button("一键分类", "\uE945", delegate {
+                    c.Change(delegate { c.Model.Sync(c.Items.Values.ToList(), true); c.ClearPicks(); });
+                    Status("已按类型整理，手动分组已保留。");
+                });
+                classify.IsEnabled = c.Ready;
+                commands.Children.Add(classify);
+                commands.Children.Add(View.Button("新建分区", "\uE8F4", delegate {
+                    int prior = c.Model.Zones.Count; c.EditZone(null);
+                    if (c.Model.Zones.Count > prior) ScrollLast();
+                }));
+                multi = View.Button("多选", "\uE762", delegate {
+                    if (c.Picking) c.ClearPicks();
+                    else { c.Picking = true; UpdatePicks(); }
+                });
+                multi.ToolTip = "点击多个图标后一起拖动，也可以按住 Ctrl 或 Shift 选择";
+                commands.Children.Add(multi);
+                var theme = View.Button("主题", "\uE790", delegate { });
+                theme.ToolTip = "统一更改全部分区的主题。单个分区可从「…」单独设置";
+                theme.Click += delegate {
+                    var menu = new ContextMenu();
+                    c.FillThemes(menu,null); View.Popup(theme,menu);
+                };
+                commands.Children.Add(theme);
+            }
+            else if (!c.Active)
+            {
+                var only = View.Button("仅显示组件", "\uECAA", c.ShowWidgetsOnly);
+                only.ToolTip = "保留系统桌面图标，只在桌面上显示添加的组件";
+                only.IsEnabled = widgets.Count > 0;
+                commands.Children.Add(only);
+            }
+            undo = View.Button("撤销", "\uE7A7", c.Undo);
+            UpdateUndo();
             commands.Children.Add(undo);
-            var arrange = View.Button("对齐分区", "\uE80A", delegate { c.Arrange(); Status("已对齐未锁定的分区，启用后可查看桌面布局。"); });
-            arrange.ToolTip = "将未锁定的分区重新排列到主屏幕";
+            var arrange = View.Button("重新排列", "\uE80A", delegate { c.Arrange(); Status("已将未锁定的项目排回主屏幕。"); });
+            arrange.ToolTip = c.WidgetsOnly ? "仅排列未锁定的组件" : "将未锁定的分区和组件重新排列到主屏幕";
             commands.Children.Add(arrange);
-            commands.Children.Add(View.Button("刷新", "\uE72C", delegate { Status("正在刷新…"); c.Read(true); }));
+            if (!WidgetsPage) commands.Children.Add(View.Button("刷新", "\uE72C", delegate { Status("正在刷新…"); c.Read(true); }));
             var cfg = View.Button("设置", "\uE713", delegate { });
             cfg.Click += delegate { Preferences(cfg); }; commands.Children.Add(cfg);
-            groups.Children.Clear();
-            foreach (var zone in c.Model.Zones)
+            foreach (Button button in commands.Children)
+            {
+                button.Margin = new Thickness(0,0,7,5);
+                button.Padding = new Thickness(10,8,10,8);
+            }
+            if (WidgetsPage) body.Children.Add(WidgetCatalog.Gallery(c));
+            body.Children.Add(groups);
+            bool reveal = IsVisible && !WidgetsPage && !hasInbox;
+            hasInbox = zones.Any(z => z.Type == Layout.Inbox);
+            foreach (var zone in WidgetsPage ? widgets : zones)
             {
                 var card = ZoneCard.Build(c, zone, null);
-                card.Margin = new Thickness(6); card.Height = 216;
+                card.Margin = new Thickness(6); card.Height = WidgetsPage ? 236 : 216;
                 groups.Children.Add(card);
+                if (reveal && zone.Type == Layout.Inbox)
+                    Dispatcher.BeginInvoke(new Action(delegate { if (card.IsVisible) card.BringIntoView(); }),
+                        System.Windows.Threading.DispatcherPriority.Loaded);
             }
+            if (groups.Children.Count == 0 && c.Ready)
+            {
+                var empty = View.Text(WidgetsPage ? "还没有组件，点击上方卡片添加。" : "暂时没有图标，可新建分区或添加组件。",14,View.Muted);
+                empty.HorizontalAlignment = HorizontalAlignment.Center;
+                empty.Margin = new Thickness(0,54,0,0);
+                body.Children.Add(empty);
+            }
+            UpdatePicks();
             Status(!String.IsNullOrEmpty(c.LastMessage) ? c.LastMessage : !c.Ready ? "正在准备桌面…" :
-                (c.Model.Auto ? "新图标自动分类" : "新图标进入未分类") + "    ·    双击打开，右键管理。整理不会移动原文件。");
+                WidgetsPage ? "组件内容保存在本机。移除后可在「已移除」中恢复。" :
+                c.WidgetsOnly ? "当前仅显示组件。先收起全部组件，再启用桌面整理，即可一起显示分区和组件。" :
+                (c.Model.Auto ? "新图标自动分类" : "新图标进入未分类") + "    ·    Ctrl 点选，Shift 连选，拖动或右键移动。原文件位置保持不变。");
         }
     }
 }

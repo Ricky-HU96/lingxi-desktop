@@ -8,6 +8,13 @@ using System.Xml.Serialization;
 
 namespace LingxiDesk
 {
+    public sealed class DeskTask
+    {
+        public string Text;
+        public bool Done;
+        internal DeskTask Copy() { return (DeskTask)MemberwiseClone(); }
+    }
+
     public sealed class Zone
     {
         public string Key, Title, Type, Monitor;
@@ -15,7 +22,19 @@ namespace LingxiDesk
         public bool Fold, Locked, Placed;
         public double Left, Top, Width = 336, Height = 228;
 
-        public Zone Copy() { return (Zone)MemberwiseClone(); }
+        public string Theme, Kind;
+        public bool Archived;
+        public string Text = "";
+        public List<DeskTask> Tasks = new List<DeskTask>();
+        internal bool IsWidget { get { return !String.IsNullOrEmpty(Kind); } }
+        internal double MinWidth { get { return IsWidget ? 272 : 206; } }
+        internal double MinHeight { get { return IsWidget ? (Kind == "clock" ? 202 : 252) : 132; } }
+        public Zone Copy()
+        {
+            var zone = (Zone)MemberwiseClone();
+            zone.Tasks = Tasks.Select(t => t.Copy()).ToList();
+            return zone;
+        }
     }
 
     public sealed class Placement
@@ -25,14 +44,16 @@ namespace LingxiDesk
         public Placement Copy() { return (Placement)MemberwiseClone(); }
     }
 
-    // 只保存图标的稳定标识与分区关系。原文件的路径和内容均不参与写入。
+    // 图标只保存稳定标识与分区关系。组件文字保存在本机布局内，原文件不参与写入。
     public sealed class Layout
     {
         public bool Auto = true;
         public int Size = 36;
         public int Opacity = 91;
+        public string Theme = "mist";
         public List<Zone> Zones = new List<Zone>();
         public List<Placement> Places = new List<Placement>();
+        public List<Zone> Widgets = new List<Zone>();
         internal const string Inbox = "未分类";
         static readonly string[] Types = { "应用", "文件夹", "文档", "图片", "音视频", "其他", Inbox };
 
@@ -41,7 +62,38 @@ namespace LingxiDesk
             Layout c = (Layout)MemberwiseClone();
             c.Zones = Zones.Select(z => z.Copy()).ToList();
             c.Places = Places.Select(p => p.Copy()).ToList();
+            c.Widgets = Widgets.Select(z => z.Copy()).ToList();
             return c;
+        }
+
+        // 撤销布局不应回滚其间写下的便签和待办。撤销新增操作时，有内容的组件仍可找回。
+        internal void KeepContent(Layout latest)
+        {
+            foreach (var w in latest.Widgets)
+            {
+                var previous = Widgets.FirstOrDefault(x => x.Key == w.Key);
+                if (previous != null)
+                {
+                    previous.Text = w.Text;
+                    previous.Tasks = w.Tasks.Select(t => t.Copy()).ToList();
+                }
+                else if (w.Tasks.Count > 0 || !String.IsNullOrEmpty(w.Text))
+                {
+                    var copy = w.Copy(); copy.Archived = true; Widgets.Add(copy);
+                }
+            }
+        }
+
+        internal Zone AddWidget(string kind)
+        {
+            var def = WidgetCatalog.Get(kind);
+            string title = def.Name;
+            int seq = 1;
+            while (Zones.Concat(Widgets).Any(w=>w.Title == title)) title = def.Name + " " + (++seq);
+            var widget = new Zone { Kind = kind, Key = Guid.NewGuid().ToString("N"), Title = title,
+                Tint = def.Tint, Width = 318, Height = def.Height };
+            Widgets.Add(widget);
+            return widget;
         }
 
         internal Zone Find(string key) { return Zones.FirstOrDefault(z => z.Key == key); }
@@ -87,42 +139,50 @@ namespace LingxiDesk
                 if (!exists) { p = new Placement { Item = item.Id }; Places.Add(p); old[item.Id] = p; }
                 if (p.Target != target.Key) { p.Target = target.Key; changed = true; }
             }
-            if (Zones.Count == 0) { Category(Inbox); changed = true; }
             return changed;
         }
 
         internal void Move(string item, string target, string before)
         {
-            if (Find(target) == null || item == before) return;
-            var p = Places.FirstOrDefault(x => x.Item == item);
-            if (p == null) return;
-            p.Target = target;
-            p.Pinned = true;
-            Places.Remove(p);
-            int slot = Places.FindIndex(x => x.Item == before && x.Target == target);
-            if (slot < 0) Places.Add(p); else Places.Insert(slot, p);
+            MoveMany(new [] { item }, target, before);
+        }
+
+        internal void MoveMany(IEnumerable<string> ordered, string target, string before)
+        {
+            var zone = Find(target);
+            if (zone == null) return;
+            var index = Places.ToDictionary(p=>p.Item);
+            var batch = ordered.Distinct().Where(index.ContainsKey).Select(id=>index[id]).ToList();
+            if (batch.Count == 0 || batch.Any(p=>p.Item == before)) return;
+            var selected = new HashSet<Placement>(batch);
+            Places.RemoveAll(selected.Contains);
+            foreach (var p in batch) { p.Target = target; p.Pinned = true; }
+            int slot = Places.FindIndex(x=>x.Item == before && x.Target == target);
+            Places.InsertRange(slot < 0 ? Places.Count : slot, batch);
+            if (zone.Type == Inbox) zone.Fold = false;
         }
 
         internal void Remove(Zone zone)
         {
-            if (zone.Type == Inbox) return;
-            var target = Category(Inbox);
-            foreach (var p in Places.Where(p => p.Target == zone.Key)) { p.Target = target.Key; p.Pinned = true; }
+            if (zone.Type == Inbox || !Zones.Contains(zone)) return;
+            var batch = Places.Where(p=>p.Target == zone.Key).Select(p=>p.Item).ToList();
+            if (batch.Count != 0) MoveMany(batch, Category(Inbox).Key, null);
             Zones.Remove(zone);
         }
 
         internal void Validate()
         {
-            if (Zones == null || Places == null || Zones.Any(z => z == null || String.IsNullOrEmpty(z.Key) ||
+            if (Zones == null || Places == null || Widgets == null || Zones.Concat(Widgets).Any(z => z == null || String.IsNullOrEmpty(z.Key) ||
                 String.IsNullOrWhiteSpace(z.Title) || Double.IsNaN(z.Top + z.Left + z.Width + z.Height) ||
                 Double.IsInfinity(z.Top + z.Left + z.Width + z.Height)) ||
-                Zones.Select(z => z.Key).Distinct().Count() != Zones.Count ||
+                Zones.Concat(Widgets).Select(z => z.Key).Distinct().Count() != Zones.Count + Widgets.Count ||
+                Zones.Any(z=>z.IsWidget) || Widgets.Any(z=>!z.IsWidget || z.Tasks == null || z.Tasks.Any(t=>t==null)) ||
                 Places.Any(p => p == null || String.IsNullOrEmpty(p.Item)) ||
                 Places.Select(p => p.Item).Distinct().Count() != Places.Count)
                 throw new InvalidDataException("布局内容不完整");
             Size = Math.Max(24, Math.Min(Size, 64));
             Opacity = Math.Max(50, Math.Min(Opacity, 100));
-            foreach (var z in Zones) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
+            foreach (var z in Zones.Concat(Widgets)) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
         }
     }
 
@@ -148,6 +208,9 @@ namespace LingxiDesk
                     {
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
+                        // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
+                        if (path == file && !File.Exists(file + ".v010") && !File.ReadAllText(file).Contains("<Widgets"))
+                            File.Copy(file, file + ".v010", false);
                         if (path != file) warning = "上次布局损坏，已读取备份。";
                         return result;
                     }
@@ -170,7 +233,10 @@ namespace LingxiDesk
             {
                 using (var s = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    Format.Serialize(s, model);
+                    // 将回车转为字符引用，避免读取时多行便签的换行符被自动改写。
+                    using (var writer = XmlWriter.Create(s, new XmlWriterSettings {
+                        Encoding = new UTF8Encoding(false), Indent = true, NewLineHandling = NewLineHandling.Entitize }))
+                        Format.Serialize(writer, model);
                     s.Flush(true);
                 }
                 if (File.Exists(file)) File.Replace(tmp, file, file + ".bak", true);

@@ -39,23 +39,35 @@ namespace LingxiDesk
         {
             var monitor = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == z.Monitor) ?? Screen.PrimaryScreen;
             Rect area = Area(monitor);
-            double w = Math.Max(206, Math.Min(area.Width - 8, z.Width));
-            double h = z.Fold ? 48 : Math.Max(132, Math.Min(area.Height - 8, z.Height));
+            double w = Math.Max(z.MinWidth, Math.Min(area.Width - 8, z.Width));
+            double h = z.Fold ? 48 : Math.Max(z.MinHeight, Math.Min(area.Height - 8, z.Height));
             return new Rect(area.Left + Math.Max(0, Math.Min(z.Left, area.Width - w)),
                 area.Top + Math.Max(0, Math.Min(z.Top, area.Height - h)), w, h);
         }
 
-        internal static void Assign(Layout model, bool reset)
+        internal static void Assign(List<Zone> panels, bool reset, Zone appearing = null)
         {
             // 每个屏幕单独记住偏移量，拔掉副屏时只临时回到可见区域。
-            if (reset) foreach (var z in model.Zones) if (!z.Locked) z.Placed = false;
-            var used = model.Zones.Where(z => z.Placed).Select(Resolve).ToList();
+            if (reset) foreach (var z in panels) if (!z.Locked) z.Placed = false;
             var primary = Screen.PrimaryScreen;
+            // 未分类隐藏期间，旧位置可能已被别的组件占用。仅在明显遮挡时重新寻找空位。
+            Zone relocate = null;
+            if (appearing != null && appearing.Placed && !appearing.Locked && appearing.Monitor == primary.DeviceName)
+            {
+                var box = Resolve(appearing);
+                foreach (var other in panels.Where(z=>z != appearing && z.Placed))
+                {
+                    var overlap = Rect.Intersect(box, Resolve(other));
+                    if (!overlap.IsEmpty && overlap.Width * overlap.Height > box.Width * box.Height * .5)
+                    { relocate = appearing; break; }
+                }
+            }
+            var used = panels.Where(z => z.Placed && z!=relocate).Select(Resolve).ToList();
             var a = Area(primary);
             const double gap = 14;
             int columns = Math.Max(1, (int)((a.Width - gap) / 337));
             int rows = Math.Max(1, (int)((a.Height - gap) / 240));
-            while (columns * rows < model.Zones.Count)
+            while (columns * rows < panels.Count)
             {
                 if ((a.Height - gap) / (rows+1) >= 171) rows++;
                 else if ((a.Width - gap) / (columns+1) >= 232) columns++;
@@ -63,21 +75,36 @@ namespace LingxiDesk
             }
             double width = Math.Floor(Math.Min(366, (a.Width-gap)/columns-gap));
             double height = Math.Floor(Math.Min(260, (a.Height-gap)/rows-gap));
-            foreach (var z in model.Zones.Where(x => !x.Placed))
+            foreach (var z in panels.Where(x => !x.Placed || x==relocate))
             {
-                z.Width = width; z.Height = height; z.Monitor = primary.DeviceName;
+                z.Monitor = primary.DeviceName;
+                if (!z.IsWidget && z!=relocate) { z.Width = width; z.Height = height; }
+                double w = Resolve(z).Width, h = Resolve(z).Height;
+                // 借用相邻窗口的边缘定位，组件优先靠右，图标分区优先靠左。
+                var xs = new List<double> { gap, a.Width - w - gap };
+                var ys = new List<double> { gap, a.Height - h - gap };
+                foreach (var r in used)
+                {
+                    xs.Add(r.Right - a.Left + gap); xs.Add(r.Left - a.Left - w - gap);
+                    ys.Add(r.Bottom - a.Top + gap); ys.Add(r.Top - a.Top - h - gap);
+                }
                 bool found = false;
-                for (int col = 0; col < columns && !found; col++)
-                    for (int r = 0; r < rows && !found; r++)
+                var tops = ys.Distinct().Where(y=>y >= 0 && y+h <= a.Height).OrderBy(y=>y).ToList();
+                foreach (double left in xs.Distinct().Where(x=>x >= 0 && x+w <= a.Width).OrderBy(x=>z.IsWidget ? -x : x))
+                {
+                    foreach (double top in tops)
                     {
-                        z.Left = gap + col*(width+gap); z.Top = gap + r*(height+gap);
-                        var box = Resolve(z);
-                        found = !used.Any(p => p.IntersectsWith(box));
+                        var box = new Rect(a.Left+left, a.Top+top, w, h);
+                        if (used.Any(p => p.IntersectsWith(box))) continue;
+                        z.Left = left; z.Top = top; found = true;
+                        break;
                     }
+                    if (found) break;
+                }
                 if (!found)
                 {
-                    z.Left = Math.Max(0, a.Width-width-gap-19*(used.Count%6));
-                    z.Top = gap + 36*(used.Count%8);
+                    z.Left = Math.Max(0, a.Width-w-gap-19*(used.Count%6));
+                    z.Top = Math.Max(0, Math.Min(a.Height-h, gap + 36*(used.Count%8)));
                 }
                 used.Add(Resolve(z)); z.Placed = true;
             }
@@ -92,6 +119,7 @@ namespace LingxiDesk
         [DllImport("user32.dll", EntryPoint="SetWindowLongW")] static extern int SetLong(IntPtr hwnd, int index, int style);
         readonly DeskController controller;
         Zone zone;
+        string widgetStyle;
         bool dismissing, modifying;
         IntPtr handle;
 
@@ -118,6 +146,9 @@ namespace LingxiDesk
                 }));
             };
             Deactivated += delegate { if (!modifying) SendBack(); };
+            KeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key == Key.Escape && !zone.IsWidget) { controller.ClearPicks(); e.Handled = true; }
+            };
             Bind(z);
         }
 
@@ -135,12 +166,16 @@ namespace LingxiDesk
         }
         public void Bind(Zone z)
         {
+            // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
+            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Opacity, z.Title);
+            if (z.IsWidget && zone == z && widgetStyle == style) { Position(); return; }
+            widgetStyle = style;
             zone = z; Title = "灵犀桌面 · " + z.Title;
             var old = Content as FrameworkElement;
             double offset = old != null && old.Tag is ScrollViewer ? ((ScrollViewer)old.Tag).VerticalOffset : 0;
             var panel = ZoneCard.Build(controller, zone, this);
             Content = panel;
-            if (offset > 0) ((ScrollViewer)panel.Tag).ScrollToVerticalOffset(offset);
+            if (offset > 0 && panel.Tag is ScrollViewer) ((ScrollViewer)panel.Tag).ScrollToVerticalOffset(offset);
             Position();
         }
 
@@ -163,10 +198,15 @@ namespace LingxiDesk
         {
             if (e.ClickCount == 2) { controller.Change(delegate { zone.Fold = !zone.Fold; }); return; }
             if (zone.Locked || e.LeftButton != MouseButtonState.Pressed) return;
-            controller.Remember(); modifying = true;
+            double left = Left, top = Top;
+            modifying = true;
             try { DragMove(); }
             catch (InvalidOperationException) { }
-            finally { Record(); }
+            finally
+            {
+                if (left != Left || top != Top) { controller.Remember(); Record(); }
+                else modifying = false;
+            }
         }
 
         internal Thumb Gripper()
@@ -177,8 +217,8 @@ namespace LingxiDesk
             grip.DragStarted += delegate { controller.Remember(); modifying = true; };
             grip.DragDelta += delegate(object s, DragDeltaEventArgs e) {
                 var area = PlacementGrid.Area(Screen.FromHandle(handle));
-                Width = Math.Max(206, Math.Min(area.Right-Left, Width + e.HorizontalChange));
-                Height = Math.Max(132, Math.Min(area.Bottom-Top, Height + e.VerticalChange));
+                Width = Math.Max(zone.MinWidth, Math.Min(area.Right-Left, Width + e.HorizontalChange));
+                Height = Math.Max(zone.MinHeight, Math.Min(area.Bottom-Top, Height + e.VerticalChange));
             };
             grip.DragCompleted += delegate { Record(); };
             return grip;
@@ -193,64 +233,75 @@ namespace LingxiDesk
         internal static Border Build(DeskController c, Zone z, ZoneWindow host)
         {
             bool desktop = host != null;
-            var items = c.In(z);
+            var items = z.IsWidget ? null : c.In(z);
+            var theme = Appearance.For(c.Model,z);
             double opacity = desktop ? c.Model.Opacity / 100.0 : 1;
             var surface = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
-                BorderBrush = View.Brush(desktop ? "#90FFFFFF" : "#DFE7F1"), Background = View.Brush("#FFFFFF", opacity),
-                AllowDrop = true, SnapsToDevicePixels = true };
+                BorderBrush = View.Brush(desktop ? "#90FFFFFF" : "#D6E2EE"), Background = theme.Surface(z.Tint,opacity),
+                AllowDrop = !z.IsWidget, SnapsToDevicePixels = true };
             var grid = new Grid();
             surface.Child = grid;
             var dock = new DockPanel();
             grid.Children.Add(dock);
             var header = new DockPanel { Margin = new Thickness(12, 0, 7, 0), Height = 46, LastChildFill = true };
             var top = new Border { CornerRadius = z.Fold && desktop ? new CornerRadius(13) : new CornerRadius(13,13,0,0),
-                Background = View.Brush(View.Tints[z.Tint], desktop ? .78 : .7), Child = header };
+                Background = theme.Id=="classic" ? (Brush)View.Brush(View.Tints[z.Tint], desktop ? .78 : .7) : Brushes.Transparent, Child = header };
             View.Docked(dock, top, Dock.Top);
-            var more = View.Tool("\uE712", "分区设置", delegate { });
+            var more = View.Tool("\uE712", z.IsWidget ? "组件设置" : "分区设置", delegate { });
+            theme.StyleButton(more);
             more.Click += delegate { c.ZoneOptions(z, more); };
             View.Docked(header, more, Dock.Right);
-            View.Docked(header, View.Tool(z.Fold ? "\uE70D" : "\uE70E", z.Fold ? "展开" : "折叠",
-                delegate { c.Change(delegate { z.Fold = !z.Fold; }); }), Dock.Right);
-            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop && !z.Locked ? "拖动标题移动分区，双击折叠" : z.Title };
+            var fold = View.Tool(z.Fold ? "\uE70D" : "\uE70E", z.Fold ? "展开" : "折叠",
+                delegate { c.Change(delegate { z.Fold = !z.Fold; }); });
+            theme.StyleButton(fold);
+            View.Docked(header, fold, Dock.Right);
+            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop && !z.Locked ? "拖动标题移动位置，双击折叠" : z.Title };
             if (desktop)
             {
                 title.Cursor = z.Locked ? Cursors.Arrow : Cursors.SizeAll;
                 title.MouseLeftButtonDown += host.DragTitle;
             }
-            View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : "\uE8B7", 16, View.Colors[z.Tint])).Margin = new Thickness(0,0,8,0);
-            View.Docked(title, View.Text(items.Count.ToString(), 12, View.Muted), Dock.Right).Margin = new Thickness(5,0,5,0);
-            title.Children.Add(View.Text(z.Title, 14, View.Ink, true));
+            string glyph = z.IsWidget ? WidgetCatalog.Get(z.Kind).Icon : "\uE8B7";
+            View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, theme.Accent(z))).Margin = new Thickness(0,0,8,0);
+            if (!z.IsWidget) View.Docked(title, View.Text(items.Count.ToString(), 12, theme.Muted), Dock.Right).Margin = new Thickness(5,0,5,0);
+            title.Children.Add(View.Text(z.Title, 14, theme.Ink, true));
             header.Children.Add(title);
-            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(5, 5, 4, 8),
-                PanningMode = PanningMode.VerticalOnly };
-            surface.Tag = scroll;
-            dock.Children.Add(scroll);
-            if (z.Fold)
+            if (z.Fold || (!z.IsWidget && items.Count == 0))
             {
-                if (!desktop) scroll.Content = View.Text("已折叠，仍可拖入图标", 12, View.Muted);
-                else scroll.Visibility = Visibility.Collapsed;
-            }
-            else if (items.Count == 0)
-            {
-                var empty = View.Text("将图标拖到这里", 13, View.Muted);
+                string hint = z.Fold ? (z.IsWidget ? "已折叠" : "已折叠，仍可拖入图标") : "将图标拖到这里";
+                var empty = View.Text(hint, 13, theme.Muted);
                 empty.HorizontalAlignment = HorizontalAlignment.Center;
-                empty.Margin = new Thickness(0, 22, 0, 0);
-                scroll.Content = empty;
+                if (z.Fold && desktop) empty.Visibility = Visibility.Collapsed;
+                dock.Children.Add(empty);
             }
+            else if (z.IsWidget) dock.Children.Add(WidgetContent.Build(z, c.SaveLater, !desktop));
             else
             {
+                var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(5, 1, 4, 8),
+                    PanningMode = PanningMode.VerticalOnly };
+                // 分区内已经滚到边缘时，滚轮继续滚动外层面板。
+                if (!desktop) scroll.PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e) {
+                    if ((e.Delta > 0 && scroll.VerticalOffset > 0) ||
+                        (e.Delta < 0 && scroll.VerticalOffset < scroll.ScrollableHeight)) return;
+                    e.Handled = true;
+                    surface.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice,e.Timestamp,e.Delta) {
+                        RoutedEvent = UIElement.MouseWheelEvent, Source = surface });
+                };
+                surface.Tag = scroll;
+                dock.Children.Add(scroll);
                 var wrap = new WrapPanel();
-                foreach (var item in items) wrap.Children.Add(Tile(c, z, item));
+                foreach (var item in items) wrap.Children.Add(Tile(c, z, item,theme));
                 scroll.Content = wrap;
             }
             if (desktop && !z.Locked && !z.Fold)
             {
-                var mark = View.Symbol("\uE784", 12, View.Muted);
+                var mark = View.Symbol("\uE784", 12, theme.Muted);
                 mark.HorizontalAlignment = HorizontalAlignment.Right; mark.VerticalAlignment = VerticalAlignment.Bottom;
                 mark.Margin = new Thickness(0,0,5,4); mark.IsHitTestVisible = false;
                 grid.Children.Add(mark); grid.Children.Add(host.Gripper());
             }
+            if (z.IsWidget) return surface;
             var original = surface.BorderBrush;
             surface.PreviewDragOver += delegate(object sender, DragEventArgs e) {
                 bool valid = e.Data.GetDataPresent(Transfer);
@@ -271,12 +322,12 @@ namespace LingxiDesk
                     if (target != null && target.Tag is DeskItem) { before = ((DeskItem)target.Tag).Id; break; }
                 }
                 e.Effects = DragDropEffects.Move; e.Handled = true;
-                c.Change(delegate { c.Model.Move(id, z.Key, before); z.Fold = false; });
+                c.MoveItems(c.PickedFor(id),z.Key,before);
             };
             return surface;
         }
 
-        static Button Tile(DeskController c, Zone z, DeskItem item)
+        static Button Tile(DeskController c, Zone z, DeskItem item, Appearance theme)
         {
             int size = c.Model.Size;
             var content = new StackPanel();
@@ -288,32 +339,51 @@ namespace LingxiDesk
             }
             else
             {
-                var image = View.Symbol(item.IsDirectory ? "\uE8B7" : "\uE8A5", size, View.Blue);
+                var image = View.Symbol(item.IsDirectory ? "\uE8B7" : "\uE8A5", size, theme.Accent(z));
                 image.HorizontalAlignment = HorizontalAlignment.Center;
                 content.Children.Add(image);
             }
-            var label = View.Text(item.Name, 12);
+            var label = View.Text(item.Name, 12,theme.Ink);
+            label.Tag = theme.Ink;
             label.TextAlignment = TextAlignment.Center;
             label.Margin = new Thickness(0, 5, 0, 0);
             content.Children.Add(label);
             var button = View.Button(item.Name, null, delegate { }, false, true);
             button.Content = content; button.Tag = item;
+            button.BorderThickness = new Thickness(1);
+            c.Track(button);
             button.Margin = new Thickness(1); button.Width = Math.Max(73, size + 38);
             button.Padding = new Thickness(4, 7, 4, 6);
             button.ToolTip = item.Name + (String.IsNullOrEmpty(item.Path) || item.Path.StartsWith("::") ? "" : Environment.NewLine + item.Path);
-            button.PreviewMouseRightButtonDown += delegate { button.ContextMenu = c.ItemOptions(item, z); };
-            button.KeyDown += delegate(object sender, KeyEventArgs e) {
+            button.PreviewMouseRightButtonDown += delegate {
+                if (!c.Selected.Contains(item.Id)) c.Pick(item.Id,z,false,false);
+                button.ContextMenu = c.ItemOptions(item, z);
+            };
+            button.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                c.PickKeys(z,item,e);
                 if (e.Key == Key.Enter) { e.Handled = true; c.RunItem(item, DeskItems.Open); }
                 if (e.Key == Key.Apps) { e.Handled = true; View.Popup(button, c.ItemOptions(item, z)); }
             };
-            Point start = new Point(); bool held = false;
+            Point start = new Point(); bool held = false, pending = false, toggle = false;
             button.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
                 start = e.GetPosition(button);
-                held = e.ClickCount == 1;
-                if (e.ClickCount == 2) { e.Handled = true; c.RunItem(item, DeskItems.Open); }
+                toggle = c.Picking || (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                bool range = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                held = true;
+                // 先保留已有多选，松开且未开始拖动时再切换当前项。
+                pending = !range && c.Selected.Contains(item.Id);
+                if (!pending) c.Pick(item.Id,z,toggle,range);
+                if (e.ClickCount == 2 && !toggle && !range)
+                {
+                    held = pending = false;
+                    e.Handled = true; c.RunItem(item, DeskItems.Open);
+                }
             };
-            button.PreviewMouseLeftButtonUp += delegate { held = false; };
-            button.LostMouseCapture += delegate { held = false; };
+            button.PreviewMouseLeftButtonUp += delegate {
+                if (held && pending) c.Pick(item.Id,z,toggle,false);
+                held = pending = false;
+            };
+            button.LostMouseCapture += delegate { held = pending = false; };
             button.PreviewMouseMove += delegate(object sender, MouseEventArgs e) {
                 if (!held || e.LeftButton != MouseButtonState.Pressed) return;
                 if ((e.GetPosition(button) - start).Length < 6) return;

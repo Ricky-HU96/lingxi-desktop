@@ -17,7 +17,7 @@ namespace LingxiDesk
             if (!success) throw new InvalidOperationException(failure);
         }
 
-        static void Render(FrameworkElement element, int w, int h, string path)
+        internal static void Render(FrameworkElement element, int w, int h, string path)
         {
             element.Measure(new Size(w,h));
             element.Arrange(new Rect(0,0,w,h));
@@ -103,6 +103,7 @@ namespace LingxiDesk
                     window.Dismiss();
                     Check(!NativeDeskTestSideEffect(c), "测试过程中意外显示窗口");
                 }
+                PhaseTwo.Run(args[0],path,source,items);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;
