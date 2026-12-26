@@ -6,10 +6,11 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 
 namespace LingxiDesk
 {
-    // 只在分区背景绘制透光层。窗口保留原有透明通道，不读取壁纸，也不捕获其他窗口。
+    // 标题与正文共用整面的磨砂和透光层，保持所有图标及文字的透明背景。
     internal static class GlassSurface
     {
         static Color Tone(string hex, byte alpha)
@@ -22,10 +23,10 @@ namespace LingxiDesk
         internal static Brush Fill(int tint, double opacity)
         {
             var fill = new LinearGradientBrush { StartPoint=new Point(.14,0), EndPoint=new Point(.87,1),Opacity=opacity };
-            fill.GradientStops.Add(new GradientStop(Tone("#FFFFFF",213),0));
-            fill.GradientStops.Add(new GradientStop(Tone(View.Tints[tint],159),.36));
-            fill.GradientStops.Add(new GradientStop(Tone("#F9FEFF",112),.66));
-            fill.GradientStops.Add(new GradientStop(Tone(View.Tints[tint],191),1));
+            fill.GradientStops.Add(new GradientStop(Tone("#FFFFFF",164),0));
+            fill.GradientStops.Add(new GradientStop(Tone(View.Tints[tint],124),.36));
+            fill.GradientStops.Add(new GradientStop(Tone("#F9FEFF",85),.66));
+            fill.GradientStops.Add(new GradientStop(Tone(View.Tints[tint],153),1));
             fill.Freeze();
             return fill;
         }
@@ -34,6 +35,39 @@ namespace LingxiDesk
         {
             grid.Children.Add(new Border { CornerRadius=new CornerRadius(radius), Background=fill,
                 BorderBrush=line,BorderThickness=new Thickness(width),IsHitTestVisible=false });
+        }
+
+        // 静态细颗粒只生成一次，避免桌面静止时持续计算。以透明像素覆盖，保留壁纸的颜色。
+        static Brush Grain()
+        {
+            const int size=96;
+            var pixels=new byte[size*size*4];
+            var random=new Random(53);
+            for (int i=0;i<pixels.Length;i+=4)
+            {
+                byte tone=(byte)(random.Next(2)==0 ? 21 : 255);
+                pixels[i]=pixels[i+1]=pixels[i+2]=tone;
+                pixels[i+3]=(byte)random.Next(1,12);
+            }
+            var source=BitmapSource.Create(size,size,96,96,PixelFormats.Bgra32,null,pixels,size*4);
+            source.Freeze();
+            var grain=new ImageBrush(source) { TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
+                Viewport=new Rect(0,0,size,size) };
+            grain.Freeze();
+            return grain;
+        }
+        static readonly Brush Noise=Grain();
+
+        // 将材质放到真实壁纸层之上。主面板和菜单预览不会读取系统壁纸。
+        internal static Border Backdrop(Border frame)
+        {
+            var grid=(Grid)frame.Child;
+            var inner=new CornerRadius(frame.CornerRadius.TopLeft-frame.BorderThickness.Left);
+            var wallpaper=new Border { CornerRadius=inner, IsHitTestVisible=false };
+            grid.Children.Insert(0,wallpaper);
+            grid.Children.Insert(1,new Border { Background=frame.Background, CornerRadius=inner, IsHitTestVisible=false });
+            frame.Background=Brushes.Transparent;
+            return wallpaper;
         }
 
         internal static void Decorate(Border frame, Grid grid, int tint, double opacity, double radius, bool interactive)
@@ -48,10 +82,13 @@ namespace LingxiDesk
             rim.GradientStops.Add(new GradientStop(Tone("#FFFFFF",132),1));
             rim.Freeze();
             frame.BorderBrush=rim;
+            // 低不透明度时仍要看得清深色字。柔雾随彩色透光层增强而减淡。
+            Layer(grid,View.Brush("#F0F8FF",.56-.24*opacity),null,0,inner);
+            Layer(grid,Noise,null,0,inner);
 
             var shade=new RadialGradientBrush { Center=new Point(.11,1.28), GradientOrigin=new Point(.11,1.28),
                 RadiusX=.86,RadiusY=.72, Opacity=opacity };
-            shade.GradientStops.Add(new GradientStop(Tone(View.Colors[tint],85),0));
+            shade.GradientStops.Add(new GradientStop(Tone(View.Colors[tint],64),0));
             shade.GradientStops.Add(new GradientStop(Tone(View.Colors[tint],0),1));
             shade.Freeze();
             var lip=new LinearGradientBrush { StartPoint=new Point(.6,0),EndPoint=new Point(.41,1) };
@@ -72,7 +109,7 @@ namespace LingxiDesk
             var glint = new RadialGradientBrush { RadiusX=.55, RadiusY=.95,Opacity=opacity };
             var initial=new Point(.86,-.08);
             glint.Center = glint.GradientOrigin = initial;
-            glint.GradientStops.Add(new GradientStop(Tone("#FFFFFF",154),0));
+            glint.GradientStops.Add(new GradientStop(Tone("#FFFFFF",108),0));
             glint.GradientStops.Add(new GradientStop(Tone("#FFFFFF",0),1));
             Layer(grid,glint,null,0,inner);
             // 仅指针移动时更新反光位置，桌面空闲时不持续绘制。
@@ -89,37 +126,24 @@ namespace LingxiDesk
 
         static DropShadowEffect Glow(Color color)
         {
-            var shadow = new DropShadowEffect { Color=color, ShadowDepth=0, BlurRadius=4, Opacity=1 };
+            var shadow = new DropShadowEffect { Color=color, ShadowDepth=0, BlurRadius=3, Opacity=1 };
             shadow.Freeze();
             return shadow;
         }
         static readonly DropShadowEffect Light = Glow(Colors.White), Dark = Glow(Color.FromRgb(4,12,24));
 
-        // 在极浅底色上单独衬托文字，避免把整张背景重新变成不透明色块。
-        static Brush Plate(bool dark)
-        {
-            var fill=View.Brush(dark ? "#12243B" : "#FFFFFF",.74);
-            var plate=new DrawingBrush(new GeometryDrawing(fill,null,new RectangleGeometry(new Rect(0,0,60,18),4,4)));
-            plate.Freeze();
-            return plate;
-        }
-        static readonly Brush LightPlate = Plate(false), DarkPlate = Plate(true);
-
         internal static void Protect(TextBlock text, Appearance theme, double opacity, Button tile=null)
         {
-            if (opacity > .4)
-            {
-                if (opacity < .65 || theme.Glass) text.Effect = theme.Dark ? Dark : Light;
-                return;
-            }
-            text.Padding = new Thickness(2,0,2,0);
-            var plate = theme.Dark ? DarkPlate : LightPlate;
-            if (tile==null) { text.Background=plate; return; }
-            // 选中后图标已有浅蓝色底，移除深色衬底以匹配选择时的文字颜色。
+            // 统一保持字底透明。仅沿笔画添加反差阴影，不改变标签占用的空间。
+            text.Background=Brushes.Transparent;
+            if (theme.Glass || opacity>=.65) return;
+            var shadow=theme.Dark ? Dark : Light;
+            if (tile==null) { text.Effect=shadow; return; }
+            // 高亮整个图标时无需再为文字加阴影，取消选择会自动恢复。
             var style = new Style(typeof(TextBlock));
-            style.Setters.Add(new Setter(TextBlock.BackgroundProperty,plate));
+            style.Setters.Add(new Setter(UIElement.EffectProperty,shadow));
             var selected = new DataTrigger { Binding=new Binding { Source=tile,Path=new PropertyPath(AutomationProperties.ItemStatusProperty) },Value="已选择" };
-            selected.Setters.Add(new Setter(TextBlock.BackgroundProperty,Brushes.Transparent));
+            selected.Setters.Add(new Setter(UIElement.EffectProperty,null));
             style.Triggers.Add(selected);
             text.Style=style;
         }

@@ -6,7 +6,17 @@ using System.Windows.Media;
 
 namespace LingxiDesk
 {
-    // 分区底色统一渲染在外层，沉浸主题的标题、图标区共用同一张底。
+    public sealed partial class Layout
+    {
+        internal void ApplyTheme(string id)
+        {
+            if (!Appearance.All.Any(p=>p.Id==id)) throw new ArgumentException("未识别的主题。");
+            Theme=id;
+            foreach (var section in Zones.Concat(Widgets)) section.Theme=null;
+        }
+    }
+
+    // 分区与组件共用一套主题，保持每个实例独立的强调色。
     internal sealed class Appearance
     {
         internal readonly string Id, Name;
@@ -18,13 +28,13 @@ namespace LingxiDesk
         Appearance(string id, string name) { Id = id; Name = name; }
         internal static Appearance For(Layout layout, Zone z)
         {
-            string key = z.IsWidget ? "mist" : (z.Theme ?? layout.Theme);
+            string key = z.Theme ?? layout.Theme;
             return All.FirstOrDefault(p=>p.Id==key) ?? All[0];
         }
         internal bool Dark { get { return Id=="night"; } }
         internal bool Glass { get { return Id=="glass"; } }
-        internal string Ink { get { return Dark ? "#F5FAFF" : View.Ink; } }
-        internal string Muted { get { return Dark ? "#D5E4F3" : View.Muted; } }
+        internal string Ink { get { return Dark ? "#F5FAFF" : Glass ? "#0C2338" : View.Ink; } }
+        internal string Muted { get { return Dark ? "#D5E4F3" : Glass ? "#243D54" : View.Muted; } }
         internal string Accent(Zone z) { return Dark ? View.Tints[z.Tint] : View.Colors[z.Tint]; }
 
         internal Brush Surface(int tint, double opacity)
@@ -57,7 +67,7 @@ namespace LingxiDesk
 
         internal void StyleButton(Button button)
         {
-            if (!Dark) return;
+            if (!Dark && !Glass) return;
             var glyph = ((StackPanel)button.Content).Children[0] as TextBlock;
             if (glyph!=null) glyph.Foreground=View.Brush(Muted);
         }
@@ -67,7 +77,7 @@ namespace LingxiDesk
     {
         internal void AddThemeMenu(ItemsControl parent, Zone zone)
         {
-            var root = View.Menu(parent,zone == null ? "全部分区主题" : "分区主题",null);
+            var root = View.Menu(parent,zone == null ? "全局主题" : zone.IsWidget ? "组件主题" : "分区主题",null);
             FillThemes(root,zone);
         }
 
@@ -83,11 +93,7 @@ namespace LingxiDesk
                 var current = preset;
                 var m = View.Menu(menu,current.Name,delegate {
                     Change(delegate {
-                        if (zone == null)
-                        {
-                            Model.Theme = current.Id;
-                            foreach (var z in Model.Zones) z.Theme = null;
-                        }
+                        if (zone == null) Model.ApplyTheme(current.Id);
                         else zone.Theme = current.Id;
                     });
                 }, (zone == null ? Model.Theme : zone.Theme) == current.Id);

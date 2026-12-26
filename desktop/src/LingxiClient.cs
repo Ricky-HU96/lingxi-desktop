@@ -16,6 +16,10 @@ namespace LingxiDesk
     internal sealed class LingxiClient
     {
         internal const string Local = "http://127.0.0.1:8199";
+        internal const string Repository = "https://github.com/yqdnsjs-qq/lingxi";
+        internal const string Releases = Repository+"/releases/latest";
+        internal const string Deployment = Repository+"/blob/main/docs/部署手册.md";
+        const string GuestProbe = "/api/search?q=&top_k=1";
         const int Limit = 4 * 1024 * 1024;
         sealed class Session
         {
@@ -90,8 +94,9 @@ namespace LingxiDesk
                 }
                 else
                 {
-                    // 通过受服务端登录策略控制的只读端点确认是否支持访客。
-                    await Request(link,"/api/kb",null,null,cancel,25);
+                    // 空查询检查访客权限，缺少知识库模块也能使用搜索和聊天。
+                    var probe=await Request(link,GuestProbe,null,null,cancel,25);
+                    if (!probe.ContainsKey("results")) throw new InvalidOperationException("该服务不支持资料检索。");
                 }
                 cancel.ThrowIfCancellationRequested();
                 if (current!=null) throw new InvalidOperationException("已在其他窗口建立连接。");
@@ -194,10 +199,12 @@ namespace LingxiDesk
                         if (response.StatusCode==HttpStatusCode.Unauthorized)
                         {
                             if (path=="/api/auth/login") throw new InvalidOperationException("账号或密码不正确。");
-                            if (link.UserId==null && path=="/api/kb") throw new InvalidOperationException("服务要求登录，请填写账号与密码。");
+                            if (link.UserId==null && path==GuestProbe) throw new InvalidOperationException("服务要求登录，请填写账号与密码。");
                             throw new UnauthorizedAccessException();
                         }
                         if (response.StatusCode==HttpStatusCode.Forbidden) throw new InvalidOperationException("当前账号无权访问该内容。");
+                        if (response.StatusCode==HttpStatusCode.NotFound && path=="/api/kb")
+                            throw new InvalidOperationException("此服务缺少知识库接口，请更新灵犀或补齐知识库模块。");
                         if (response.StatusCode==HttpStatusCode.ServiceUnavailable) throw new InvalidOperationException("模型尚未就绪，请稍后再试。");
                         if ((int)response.StatusCode==429) throw new InvalidOperationException("请求过于频繁，请稍后再试。");
                         if (!response.IsSuccessStatusCode) throw new InvalidOperationException("灵犀请求未完成（"+(int)response.StatusCode+"），请检查连接或服务配置。");
@@ -241,6 +248,8 @@ namespace LingxiDesk
                         throw new InvalidOperationException("灵犀响应超时，稍后可重试。");
                     if (ex is UnauthorizedAccessException || ex is InvalidOperationException) throw;
                     if (ex is ArgumentException) throw new InvalidOperationException("服务返回格式不兼容，请检查地址。");
+                    if (link.Http.BaseAddress.IsLoopback && path=="/health")
+                        throw new InvalidOperationException("本机灵犀没有响应。请先启动服务，尚未安装时可按上方指南部署。");
                     throw new InvalidOperationException("无法连接灵犀，请检查服务地址、网络和证书。");
                 }
             }

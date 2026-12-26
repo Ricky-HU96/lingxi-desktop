@@ -114,6 +114,8 @@ namespace LingxiDesk
                 OcrTest.Run(args[0]);
                 ConversationTest.Run(args[0]);
                 PhaseFour.Run(args[0],path,source,items);
+                ParcelTest.Run(args[0],path);
+                PhaseFive.Run(args[0],path,source,items);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;

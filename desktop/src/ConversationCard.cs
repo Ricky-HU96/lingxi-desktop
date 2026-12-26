@@ -15,7 +15,7 @@ namespace LingxiDesk
         readonly ConversationApi api;
         readonly bool library;
         readonly string route;
-        Button action, send, copy, modelButton;
+        Button action, send, copy, modelButton, share;
         TextBlock notice, placeholder, question, response;
         TextBox input;
         ScrollViewer scroll;
@@ -62,6 +62,13 @@ namespace LingxiDesk
                 },!ready);
             button.Margin=new Thickness(0); button.HorizontalAlignment=HorizontalAlignment.Center;
             body.Children.Add(button);
+            if (!ready)
+            {
+                var setup=View.Text("尚未安装？在连接窗口查看部署指南",11,View.Muted);
+                setup.Margin=new Thickness(0,7,0,0);
+                setup.HorizontalAlignment=HorizontalAlignment.Center;
+                body.Children.Add(setup);
+            }
             return body;
         }
 
@@ -98,13 +105,17 @@ namespace LingxiDesk
                 catch (Exception) { notice.Text="暂时无法复制，请重试。"; }
             });
             View.Docked(head,copy,Dock.Right);
+            share=View.Tool("\uE72D","保存回答到便签或待办",delegate {
+                if (api.Share!=null && api.Connected()) api.Share(share,session.Answer);
+            });
+            View.Docked(head,share,Dock.Right);
             modelButton=View.Tool("\uE713","选择回答模型",PickModel);
             View.Docked(head,modelButton,Dock.Right);
             action=View.Button("",null,delegate {
                 if (library) PickBook();
                 else { session.StartFresh(session.Model); input.Focus(); }
             },false,true);
-            action.Background=View.Brush("#BBFFFFFF"); action.Margin=new Thickness(0,0,5,0);
+            WidgetPalette.ButtonFace(action,true); action.Margin=new Thickness(0,0,5,0);
             action.Padding=new Thickness(7,3,7,3); action.MinHeight=26;
             head.Children.Add(action);
             notice=View.Docked(layout,View.Text("",11,View.Muted),Dock.Bottom);
@@ -120,6 +131,7 @@ namespace LingxiDesk
                 AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,FontFamily=View.Font,FontSize=13,
                 Foreground=View.Brush(View.Ink),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 AllowDrop=false,ToolTip="回车发送，Shift + 回车换行" };
+            WidgetPalette.Edit(input);
             AutomationProperties.SetName(input,library ? "知识库问题" : "聊天消息");
             placeholder=View.Text(library ? "输入知识库问题…" : "输入消息…",13,View.Muted);
             placeholder.IsHitTestVisible=false;
@@ -134,8 +146,10 @@ namespace LingxiDesk
                 if (!session.Busy && send.IsEnabled) Submit();
             };
             canvas.Children.Add(input); canvas.Children.Add(placeholder);
-            entry.Children.Add(new Border { Background=View.Brush("#EDFFFFFF"),CornerRadius=new CornerRadius(8),
-                BorderBrush=View.Brush("#CBDBEB"),BorderThickness=new Thickness(1),Padding=new Thickness(8,5,6,5),Child=canvas });
+            var editor=new Border { CornerRadius=new CornerRadius(8),
+                BorderThickness=new Thickness(1),Padding=new Thickness(8,5,6,5),Child=canvas };
+            WidgetPalette.Inset(editor);
+            entry.Children.Add(editor);
             var content=new StackPanel();
             question=View.Text("",12,View.Blue,true);
             question.Margin=new Thickness(0,0,0,5); content.Children.Add(question);
@@ -248,7 +262,7 @@ namespace LingxiDesk
             modelButton.IsEnabled=!session.Busy && (book==null || !book.Locked);
             modelButton.ToolTip=book!=null && book.Locked ? "受限知识库由灵犀选择许可模型" :
                 session.Model==null ? "选择回答模型" : session.Model.Name;
-            modelButton.Background=session.Model==null ? Brushes.Transparent : View.Brush("#CFE4FA");
+            WidgetPalette.Choose(modelButton,session.Model!=null);
             bool busy=session.Busy;
             string verb=busy ? "停止" : library && book==null ? "选库" : "发送";
             send.Content=View.Text(verb,13,"#FFFFFF",true);
@@ -257,6 +271,7 @@ namespace LingxiDesk
             if (session.Draft!=input.Text) { input.Text=session.Draft; input.CaretIndex=input.Text.Length; }
             send.IsEnabled=busy || !String.IsNullOrWhiteSpace(session.Draft);
             copy.IsEnabled=session.Answer.Length>0;
+            share.IsEnabled=copy.IsEnabled && !busy && api.Share!=null;
             notice.Text=session.Notice.Length>0 ? session.Notice :
                 session.Model!=null ? session.Model.Name + (library ? "" : " · 会话保存在灵犀") :
                 library ? (book!=null && book.Locked ? "受限知识库 · 按库内策略选择模型" : "所选资料可能由灵犀配置的外部模型处理") :
@@ -266,7 +281,7 @@ namespace LingxiDesk
             question.ToolTip=session.Question;
             question.Visibility=session.Question.Length==0 ? Visibility.Collapsed : Visibility.Visible;
             bool answered=session.Answer.Length>0;
-            response.Foreground=View.Brush(answered ? View.Ink : View.Muted);
+            WidgetPalette.Ink(response,answered ? View.Ink : View.Muted);
             response.Text=answered ? session.Answer : busy ?
                 (library ? "正在读取知识库…" : "正在生成回复…") :
                 session.Question.Length>0 && session.Notice.Length>0 ? session.Notice :
@@ -288,7 +303,7 @@ namespace LingxiDesk
                     },false,true);
                     source.Content=View.Text(caption,12,View.Blue,row.Cited);
                     source.MinHeight=24; source.Padding=new Thickness(6,3,6,3);
-                    source.Background=View.Brush("#BFFFFFFF"); source.Margin=new Thickness(0,2,0,0);
+                    WidgetPalette.ButtonFace(source,true); source.Margin=new Thickness(0,2,0,0);
                     source.ToolTip=row.Text; sources.Children.Add(source);
                 }
             }

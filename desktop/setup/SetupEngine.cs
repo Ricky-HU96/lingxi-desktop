@@ -15,7 +15,7 @@ namespace LingxiDesk.Setup
     internal sealed class SetupEngine
     {
         internal const string Title = "灵犀桌面整理";
-        internal const string VersionText = "0.4.0";
+        internal const string VersionText = "0.5.0";
         private const string Owner = "LingxiDesk-547eb2c4-ecb7-44b5-9417-432958ba450a";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LingxiDesk";
         private const string AppName = "LingxiDesk.exe";
@@ -314,12 +314,12 @@ namespace LingxiDesk.Setup
         internal static void UpgradeTest(string package)
         {
             if (String.IsNullOrEmpty(package) || !Path.IsPathRooted(package) || Path.GetPathRoot(package).Length < 3)
-                throw new ArgumentException("请传入前三版原安装包的绝对路径。");
+                throw new ArgumentException("请传入旧版原安装包的绝对路径。");
             var file = FileVersionInfo.GetVersionInfo(package);
             if (file.ProductName != Title || file.CompanyName != "宇之语" ||
                 file.FileDescription != "灵犀桌面整理安装程序" ||
-                (file.FileVersion != "0.1.0.0" && file.FileVersion != "0.2.0.0" && file.FileVersion != "0.3.0.0"))
-                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0、0.2.0 或 0.3.0 的原安装包。");
+                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0" }.Contains(file.FileVersion))
+                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.4.0 的原安装包。");
 
             // 只读反射读取旧程序的常量和内嵌文件，不能执行旧安装器的任何方法。
             var source = Assembly.ReflectionOnlyLoad(File.ReadAllBytes(package));
@@ -360,12 +360,19 @@ namespace LingxiDesk.Setup
                 { layout, initial }, { layout + ".bak", Encoding.UTF8.GetBytes("<Layout><Auto>false</Auto></Layout>") }
             };
             if (version != "0.1.0") preserved.Add(layout + ".v010", first);
-            if (version == "0.3.0")
+            if (version == "0.3.0" || version == "0.4.0")
             {
                 preserved.Add(layout + ".v020", initial);
                 preserved[layout] = Encoding.UTF8.GetBytes("<Layout><FormatVersion>3</FormatVersion>" + groups +
                     widgets.Replace("</Widgets>","<Zone><Key>w</Key><Title>天气</Title><Kind>weather</Kind>" +
                         "<RefreshMinutes>15</RefreshMinutes><Paused>true</Paused></Zone></Widgets>") + "</Layout>");
+            }
+            if (version == "0.4.0")
+            {
+                preserved.Add(layout + ".v030", preserved[layout]);
+                preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
+                    .Replace(">3</FormatVersion>",">4</FormatVersion><Theme>glass</Theme><Opacity>20</Opacity>")
+                    .Replace("</Widgets>","<Zone><Key>q</Key><Title>快搜</Title><Kind>search</Kind></Zone></Widgets>"));
             }
             const string sample = "不可覆盖";
             Action verifyData = delegate {

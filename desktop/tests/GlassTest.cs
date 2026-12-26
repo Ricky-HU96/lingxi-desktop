@@ -6,7 +6,10 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Threading.Tasks;
+using System.Collections.Generic;
 using Path = System.IO.Path;
 
 namespace LingxiDesk
@@ -78,6 +81,123 @@ namespace LingxiDesk
             return grid;
         }
 
+        static ImageDrawing Soften(Grid sky)
+        {
+            var original=new RenderTargetBitmap(900,320,96,96,PixelFormats.Pbgra32);
+            Arrange(sky,900,320);
+            original.Render(sky);
+            original.Freeze();
+            var screen=new Rect(0,0,900,320);
+            var drawing=Task.Run(delegate { return WallpaperFrost.Soften(original,screen,screen,4,0); }).GetAwaiter().GetResult();
+            var bitmap=(BitmapSource)drawing.ImageSource;
+            Check(bitmap.IsFrozen && bitmap.PixelWidth==225 && bitmap.PixelHeight==80,"后台缩图与冻结");
+            var bytes=new byte[225*4*80];
+            bitmap.CopyPixels(bytes,225*4,0);
+            Check(bytes[0]>150 && bytes[(79*225+2)*4]<135,"模糊缓存颜色不符");
+            var size=new Size(600,400);
+            var secondary=new Rect(-600,0,600,320);
+            var both=new Rect(-600,0,1500,320);
+            Check(WallpaperFrost.Placement(size,secondary,both,0)==new Rect(-600,-40,600,400) &&
+                WallpaperFrost.Placement(size,secondary,both,1)==new Rect(0,0,600,400) &&
+                WallpaperFrost.Placement(size,secondary,both,2)==secondary &&
+                WallpaperFrost.Placement(size,secondary,both,3)==new Rect(-540,0,480,320) &&
+                WallpaperFrost.Placement(size,secondary,both,4)==new Rect(-600,-40,600,400) &&
+                WallpaperFrost.Placement(size,secondary,both,5)==new Rect(-600,-340,1500,1000),"多屏壁纸显示方式");
+            return drawing;
+        }
+
+        static void Backdrop(Border card,ImageDrawing drawing,Rect view)
+        {
+            var layer=GlassSurface.Backdrop(card);
+            layer.Background=new DrawingBrush(drawing) { ViewboxUnits=BrushMappingMode.Absolute, Viewbox=view };
+        }
+
+        static IEnumerable<T> Find<T>(DependencyObject root) where T:DependencyObject
+        {
+            if (root is T) yield return (T)root;
+            for (int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                foreach(var child in Find<T>(VisualTreeHelper.GetChild(root,i))) yield return child;
+        }
+
+        static void Widgets(DeskController desk,string output)
+        {
+            var model=desk.Model;
+            var note=model.AddWidget("note");
+            note.Text="给明天的自己\n\n整理旅途中的照片，挑出最喜欢的三张。";
+            var tasks=model.AddWidget("todo");
+            tasks.Tasks.Add(new DeskTask { Text="导入相机里的照片",Done=true });
+            tasks.Tasks.Add(new DeskTask { Text="整理旅行日记" });
+            tasks.Tasks.Add(new DeskTask { Text="挑选相册封面" });
+            var window=new ZoneWindow(desk,note);
+            var before=window.Content;
+            var menu=new ContextMenu();
+            desk.FillThemes(menu,note);
+            menu.Items.OfType<MenuItem>().Single(m=>System.Windows.Automation.AutomationProperties.GetName(m)=="夜幕")
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(Appearance.For(model,note).Dark && Appearance.For(model,tasks).Glass,"单独组件主题");
+            window.Bind(note);
+            var card=(Border)window.Content;
+            Arrange(card,338,252);
+            var field=Find<TextBox>(card).First();
+            Check(card!=before && ((SolidColorBrush)field.Foreground).Color.R>220,"桌面便签未切换主题或文字不清晰");
+            var entry=card;
+            window.Bind(note);
+            Check(window.Content==entry,"无变动却重建输入框");
+            model.ApplyTheme("glass");
+            window.Bind(note);
+            Check(window.Content!=entry && note.Theme==null && Appearance.For(model,note).Glass,"统一应用时未清除组件单独主题");
+            window.Dismiss();
+            foreach (var style in new [] { "night","glass" })
+            {
+                model.ApplyTheme(style);
+                foreach (var kind in WidgetCatalog.All)
+                {
+                    var widget=new Zone { Kind=kind.Kind,Title=kind.Name,Key=Guid.NewGuid().ToString("N") };
+                    var sample=ZoneCard.Build(desk,widget,null);
+                    Arrange(sample,392,315);
+                    Check(Appearance.For(model,widget).Id==style,"组件主题不一致 "+widget.Title);
+                    foreach (var input in Find<TextBox>(sample))
+                        Check((((SolidColorBrush)input.Foreground).Color.R>220)==(style=="night"),"输入颜色 "+widget.Title);
+                }
+                var frame=Landscape();
+                var drawing=Soften(frame);
+                var row=View.Row(); row.HorizontalAlignment=HorizontalAlignment.Center;
+                int index=0;
+                foreach (var widget in new [] { note,tasks })
+                {
+                    var preview=ZoneCard.Build(desk,widget,null);
+                    preview.Width=410; preview.Height=212; preview.Margin=new Thickness(10,0,10,0);
+                    if (style=="glass") Backdrop(preview,drawing,new Rect(30+index*430,54,410,212));
+                    row.Children.Add(preview);
+                    index++;
+                }
+                frame.Children.Add(row);
+                LayoutTest.Render(frame,900,320,Path.Combine(output,style=="night" ? "夜幕组件预览.png" : "磨砂组件预览.png"));
+            }
+        }
+
+        static void LowOpacity(DeskController c,Zone docs,string output)
+        {
+            var sheet=new StackPanel();
+            var choices=Appearance.All;
+            for (int offset=0;offset<choices.Length;offset+=3)
+            {
+                var sky=Landscape();
+                sky.Width=900; sky.Height=242;
+                var row=View.Row(); row.HorizontalAlignment=HorizontalAlignment.Center;
+                foreach (var theme in choices.Skip(offset).Take(3))
+                {
+                    var zone=docs.Copy(); zone.Theme=theme.Id; zone.Title=theme.Name+"   10%";
+                    var card=ZoneCard.Build(c,zone,null);
+                    card.Width=280; card.Height=202; card.Margin=new Thickness(7,0,7,0);
+                    row.Children.Add(card);
+                }
+                sky.Children.Add(row);
+                sheet.Children.Add(sky);
+            }
+            LayoutTest.Render(sheet,900,484,Path.Combine(output,"六种主题低不透明度.png"));
+        }
+
         internal static void Run(string output)
         {
             string root = Path.Combine(output,"隔离测试",Guid.NewGuid().ToString("N"));
@@ -104,6 +224,9 @@ namespace LingxiDesk
                 var left=ZoneCard.Build(c,docs,null); var right=ZoneCard.Build(c,images,null);
                 Scroll(left,false,410,204); Scroll(right,true,410,204);
                 var grid=Landscape();
+                var softened=Soften(grid);
+                Backdrop(left,softened,new Rect(30,58,410,204));
+                Backdrop(right,softened,new Rect(460,58,410,204));
                 var row=View.Row(); row.HorizontalAlignment=HorizontalAlignment.Center;
                 foreach (var card in new [] { left,right })
                 {
@@ -113,9 +236,19 @@ namespace LingxiDesk
                 grid.Children.Add(row);
                 LayoutTest.Render(grid,900,320,Path.Combine(output,"液态玻璃预览.png"));
                 c.Model.Opacity=10;
+                LowOpacity(c,docs,output);
                 foreach (var style in Appearance.All)
                 {
                     docs.Theme=style.Id;
+                    foreach (int opacity in new [] { 10,20,30,40,55,75,91,100 })
+                    {
+                        c.Model.Opacity=opacity;
+                        var panel=ZoneCard.Build(c,docs,null);
+                        Arrange(panel,340,204);
+                        Check(Find<TextBlock>(panel).All(t=>t.Background==null || t.Background==Brushes.Transparent),
+                            style.Name+" 在 "+opacity+"% 时仍有文字底板");
+                    }
+                    c.Model.Opacity=10;
                     var sample=ZoneCard.Build(c,docs,null);
                     Check(Math.Abs(sample.Background.Opacity-.1)<.001 && sample.Opacity==1,"底色和图标透明度 "+style.Name);
                     Scroll(sample,false,212,132);
@@ -123,11 +256,14 @@ namespace LingxiDesk
                     var tile = (Button)((WrapPanel)((ScrollViewer)sample.Tag).Content).Children[0];
                     var label = (TextBlock)((StackPanel)tile.Content).Children[1];
                     c.Pick(((DeskItem)tile.Tag).Id,docs,false,false);
-                    Check(label.Background==Brushes.Transparent,"选中图标仍有文字衬底");
+                    Check(label.Background==Brushes.Transparent && label.Effect==null &&
+                        tile.Background!=Brushes.Transparent,"选中图标应仅高亮整项");
                     c.ClearPicks();
-                    Check(label.Background is DrawingBrush,"清除选择后未恢复文字衬底");
+                    Check(label.Background==Brushes.Transparent && tile.Background==Brushes.Transparent &&
+                        (style.Glass || label.Effect!=null),"清除选择后文字底色或阴影异常");
                 }
                 docs.Theme=null;
+                Widgets(c,output);
                 c.Model.Validate();
                 Check(c.Model.Opacity==10,"低不透明度被错误抬高");
                 Check(!c.Home.IsVisible && c.Windows.Count==0 && !c.Active,"测试不应启用桌面");
@@ -135,7 +271,7 @@ namespace LingxiDesk
             string warning;
             var loaded=new LayoutFile(data).Load(out warning);
             Check(warning=="" && loaded.Opacity==10 && loaded.Theme=="glass","重载低不透明度或液态玻璃");
-            Console.WriteLine("通过：液态玻璃、各主题 10% 底色、固定热区、滚动条 3 到 9 像素、缩放和图标无重排。");
+            Console.WriteLine("通过：六种主题八档透明度均无文字底板、选中与取消、磨砂与多屏定位、组件主题、滚动条及图标无重排。");
         }
     }
 }

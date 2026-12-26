@@ -168,6 +168,7 @@ namespace LingxiDesk
         {
             // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
             string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Opacity,
+                Appearance.For(controller.Model,z).Id, z.ContentRevision,
                 z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.Title);
             if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
             widgetStyle = style;
@@ -237,14 +238,20 @@ namespace LingxiDesk
             var items = z.IsWidget ? null : c.In(z);
             var theme = Appearance.For(c.Model,z);
             double opacity = c.Model.Opacity / 100.0;
-            // 分区与面板预览使用相同背景。编辑类组件仍保留旧版最小底色。
-            if (z.IsWidget) opacity = desktop ? Math.Max(.5,opacity) : 1;
+            // 液态玻璃已有整面磨砂保护，所有卡片可共享同一透光度。
+            if (z.IsWidget && !theme.Glass) opacity = Math.Max(theme.Dark ? .83 : .69,opacity);
             var surface = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
                 BorderBrush = View.Brush(desktop ? "#90FFFFFF" : "#D6E2EE"), Background = theme.Surface(z.Tint,opacity),
                 AllowDrop = !z.IsWidget, SnapsToDevicePixels = true };
             var grid = new Grid();
             surface.Child = grid;
-            if (theme.Glass) GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
+            if (z.IsWidget) WidgetPalette.Install(surface,theme);
+            if (theme.Glass)
+            {
+                GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
+                if (desktop && c.TestFolder==null && !SystemParameters.HighContrast)
+                    WallpaperFrost.Attach(host,GlassSurface.Backdrop(surface));
+            }
             var dock = new DockPanel();
             grid.Children.Add(dock);
             var header = new DockPanel { Margin = new Thickness(12, 0, 7, 0), Height = 46, LastChildFill = true };
@@ -294,6 +301,8 @@ namespace LingxiDesk
             }
             else if (z.Kind=="weather") dock.Children.Add(WeatherCard.Build(c,z,!desktop));
             else if (z.Kind=="search") dock.Children.Add(SearchCard.Build(c,z,!desktop));
+            else if (z.Kind=="parcel") dock.Children.Add(ParcelCard.Build(c,z,!desktop,
+                delegate(string text) { c.ShareText(more,text,true); }));
             else if (z.Kind=="ocr") dock.Children.Add(OcrCard.Build(c,z,!desktop));
             else if (z.Kind=="chat" || z.Kind=="knowledge") dock.Children.Add(ConversationCard.Build(c,z,!desktop));
             else if (z.IsWidget) dock.Children.Add(WidgetContent.Build(z, c.SaveLater, !desktop));

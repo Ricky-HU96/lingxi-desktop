@@ -22,6 +22,7 @@ namespace LingxiDesk
         internal Action<Window> Connect;
         internal Action<string> Open;
         internal Action<Window,int,string> Preview;
+        internal Action<FrameworkElement,string> Share;
 
         internal static ConversationApi From(DeskController c)
         {
@@ -31,7 +32,8 @@ namespace LingxiDesk
                 Post = (path,data,t) => c.Lingxi.PostAsync(path,data,t),
                 Stream = (path,data,read,t) => c.Lingxi.StreamAsync(path,data,read,t),
                 Connect = w => c.ConnectLingxi(w), Open = path => c.Lingxi.Open(path),
-                Preview = (w,id,name) => c.PreviewLingxi(w,id,name)
+                Preview = (w,id,name) => c.PreviewLingxi(w,id,name),
+                Share = (anchor,text) => c.ShareText(anchor,text,false,true)
             };
         }
     }

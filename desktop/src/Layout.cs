@@ -26,6 +26,8 @@ namespace LingxiDesk
         public bool Archived;
         public string Text = "";
         public List<DeskTask> Tasks = new List<DeskTask>();
+        public List<ParcelItem> Parcels = new List<ParcelItem>();
+        internal int ContentRevision;
         public bool Clock12, ClockSeconds, NoSecondHand, HideDone;
         public int NoteSize = 14;
         public WeatherCity City;
@@ -34,13 +36,14 @@ namespace LingxiDesk
         public bool Paused;
         public int RefreshMinutes = 30;
         internal bool IsWidget { get { return !String.IsNullOrEmpty(Kind); } }
-        internal bool Smart { get { return Kind=="chat" || Kind=="knowledge" || Kind=="search" || Kind=="ocr"; } }
+        internal bool Smart { get { return Kind=="chat" || Kind=="knowledge" || Kind=="search" || Kind=="ocr" || Kind=="parcel"; } }
         internal double MinWidth { get { return Smart ? 328 : IsWidget ? 272 : 206; } }
         internal double MinHeight { get { return Smart ? 290 : IsWidget ? (Kind == "clock" ? 202 : Kind == "weather" ? 270 : 252) : 132; } }
         public Zone Copy()
         {
             var zone = (Zone)MemberwiseClone();
             zone.Tasks = Tasks.Select(t => t.Copy()).ToList();
+            zone.Parcels = Parcels.Select(p => p.Copy()).ToList();
             return zone;
         }
     }
@@ -53,7 +56,7 @@ namespace LingxiDesk
     }
 
     // 图标只保存稳定标识与分区关系。组件文字保存在本机布局内，原文件不参与写入。
-    public sealed class Layout
+    public sealed partial class Layout
     {
         public int FormatVersion;
         public bool Auto = true;
@@ -63,6 +66,7 @@ namespace LingxiDesk
         public List<Zone> Zones = new List<Zone>();
         public List<Placement> Places = new List<Placement>();
         public List<Zone> Widgets = new List<Zone>();
+        public List<DeskPreset> Presets = new List<DeskPreset>();
         internal const string Inbox = "未分类";
         static readonly string[] Types = { "应用", "文件夹", "文档", "图片", "音视频", "其他", Inbox };
 
@@ -72,6 +76,7 @@ namespace LingxiDesk
             c.Zones = Zones.Select(z => z.Copy()).ToList();
             c.Places = Places.Select(p => p.Copy()).ToList();
             c.Widgets = Widgets.Select(z => z.Copy()).ToList();
+            c.Presets = Presets.Select(p => p.Copy()).ToList();
             return c;
         }
 
@@ -85,6 +90,7 @@ namespace LingxiDesk
                 {
                     previous.Text = w.Text;
                     previous.Tasks = w.Tasks.Select(t => t.Copy()).ToList();
+                    previous.Parcels = w.Parcels.Select(p => p.Copy()).ToList();
                     // 城市与预报对象只整体替换。撤销其他布局变更时保留同一城市的新预报。
                     if (previous.City != null && previous.City == w.City && previous.UpdatedUtc < w.UpdatedUtc)
                     {
@@ -92,7 +98,7 @@ namespace LingxiDesk
                         previous.Forecast = w.Forecast;
                     }
                 }
-                else if (w.Tasks.Count > 0 || !String.IsNullOrEmpty(w.Text))
+                else if (w.Tasks.Count > 0 || w.Parcels.Count > 0 || !String.IsNullOrEmpty(w.Text))
                 {
                     var copy = w.Copy(); copy.Archived = true; Widgets.Add(copy);
                 }
@@ -198,9 +204,13 @@ namespace LingxiDesk
                 throw new InvalidDataException("布局内容不完整");
             Size = Math.Max(24, Math.Min(Size, 64));
             Opacity = Math.Max(10, Math.Min(Opacity, 100));
+            if (Presets==null) Presets=new List<DeskPreset>();
+            Presets.RemoveAll(p=>p==null || !p.Valid());
             foreach (var z in Zones.Concat(Widgets)) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
             foreach (var w in Widgets)
             {
+                if (w.Parcels==null) w.Parcels=new List<ParcelItem>();
+                ParcelItem.Validate(w.Parcels);
                 if (!new [] { 12,14,16,18,20 }.Contains(w.NoteSize)) w.NoteSize = 14;
                 if (w.Kind != "weather") continue;
                 if (w.RefreshMinutes != 15 && w.RefreshMinutes != 30 && w.RefreshMinutes != 60) w.RefreshMinutes = 30;
@@ -235,7 +245,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 3 && !File.Exists(file + ".v030"))
+                        if (result.FormatVersion == 4 && !File.Exists(file + ".v040"))
+                            File.Copy(path,file + ".v040",false);
+                        else if (result.FormatVersion == 3 && !File.Exists(file + ".v030"))
                             File.Copy(path,file + ".v030",false);
                         else if (result.FormatVersion == 0)
                         {
@@ -259,7 +271,7 @@ namespace LingxiDesk
         internal void Save(Layout model)
         {
             model.Validate();
-            model.FormatVersion = 4;
+            model.FormatVersion = 5;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

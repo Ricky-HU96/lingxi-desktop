@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace LingxiDesk
+{
+    // 每张卡片只在自己的范围内覆盖颜色。动态增加的待办、搜索结果和对话也会自动取到这一层资源。
+    internal static class WidgetPalette
+    {
+        static readonly object InsetKey=new object(), EdgeKey=new object(), ChosenKey=new object(),
+            ButtonKey=new object(), FieldKey=new object();
+        static readonly Dictionary<string,object> TextKeys=new Dictionary<string,object>();
+        static readonly ResourceDictionary Plain=new ResourceDictionary(), Dark=new ResourceDictionary(),
+            Glass=new ResourceDictionary(), Warm=new ResourceDictionary();
+
+        static WidgetPalette()
+        {
+            TextColor(View.Ink,"#F5FAFF","#0C2338");
+            TextColor(View.Muted,"#D5E4F3","#243D54");
+            TextColor(View.Blue,"#ADE0FF","#074778");
+            TextColor("#9C5217","#FFD29A","#753506");
+            string[] bright={"#9FD5FF","#87E5D2","#E3C2FF","#FFCB9F","#FFB8D9","#C5DDF4"};
+            string[] deep={"#074778","#084F48","#532879","#793B1C","#792741","#283F55"};
+            for (int i=0;i<View.Colors.Length;i++) TextColor(View.Colors[i],bright[i],deep[i]);
+            Layers(Plain,"#ABFFFFFF","#CBDBEB","#CFE6FD","#FFFFFF","#FFFFFF");
+            Layers(Dark,"#55081021","#547493B5","#315E86","#344F6D","#730B1727");
+            Layers(Glass,"#34F5FBFF","#7097B0C4","#7698C8EB","#69F6FBFF","#46F7FBFF");
+            Layers(Warm,"#6AFFF3DD","#D9CBB7","#F7DDBB","#FFFCF6","#FFFCF6");
+            if (Application.Current!=null) Application.Current.Resources.MergedDictionaries.Add(Plain);
+        }
+
+        static void TextColor(string standard,string night,string glass)
+        {
+            var key=new object();
+            TextKeys.Add(standard,key);
+            Plain[key]=View.Brush(standard);
+            Dark[key]=View.Brush(night);
+            Glass[key]=View.Brush(glass);
+        }
+
+        static void Layers(ResourceDictionary resources,string inset,string edge,string active,string button,string field)
+        {
+            resources[InsetKey]=View.Brush(inset);
+            resources[EdgeKey]=View.Brush(edge);
+            resources[ChosenKey]=View.Brush(active);
+            resources[ButtonKey]=View.Brush(button);
+            resources[FieldKey]=View.Brush(field);
+        }
+
+        internal static void Install(FrameworkElement card,Appearance theme)
+        {
+            if (theme.Dark) card.Resources.MergedDictionaries.Add(Dark);
+            if (theme.Glass) card.Resources.MergedDictionaries.Add(Glass);
+            if (theme.Id=="linen") card.Resources.MergedDictionaries.Add(Warm);
+        }
+
+        static void Use(FrameworkElement target,DependencyProperty property,object key)
+        {
+            if (Application.Current==null) target.SetValue(property,Plain[key]);
+            else target.SetResourceReference(property,key);
+        }
+
+        internal static void Ink(TextBlock text,string color)
+        {
+            object key;
+            if (TextKeys.TryGetValue(color,out key)) Use(text,TextBlock.ForegroundProperty,key);
+            else text.Foreground=View.Brush(color);
+        }
+
+        internal static void Edit(TextBox field)
+        {
+            Use(field,Control.ForegroundProperty,TextKeys[View.Ink]);
+            Use(field,TextBox.CaretBrushProperty,TextKeys[View.Blue]);
+            Use(field,Control.BorderBrushProperty,EdgeKey);
+            if (field.Background!=Brushes.Transparent) Use(field,Control.BackgroundProperty,FieldKey);
+        }
+
+        internal static void Inset(Border area,bool highlighted=false)
+        {
+            Use(area,Border.BackgroundProperty,highlighted ? ChosenKey : InsetKey);
+            Use(area,Border.BorderBrushProperty,EdgeKey);
+        }
+
+        internal static void ButtonFace(Button button,bool inset=false)
+        {
+            Use(button,Control.BackgroundProperty,inset ? InsetKey : ButtonKey);
+            Use(button,Control.BorderBrushProperty,EdgeKey);
+        }
+
+        internal static void Choose(Button button,bool selected)
+        {
+            if (selected) Use(button,Control.BackgroundProperty,ChosenKey);
+            else button.Background=Brushes.Transparent;
+        }
+    }
+}

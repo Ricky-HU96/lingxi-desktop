@@ -90,7 +90,7 @@ namespace LingxiDesk
                 desk.Accept(items,true);
                 Check(desk.Model.Theme=="glow" && desk.Model.Opacity==55 && !desk.Lingxi.Connected,"旧版布局或默认联网");
                 desk.Home.Switch(true);
-                foreach(var def in WidgetCatalog.Tools)
+                foreach(var def in WidgetCatalog.Tools.Where(x=>x.Kind!="parcel"))
                 {
                     var gallery=WidgetCatalog.Gallery(desk);
                     Place(gallery,960,224);

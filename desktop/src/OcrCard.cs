@@ -46,12 +46,11 @@ namespace LingxiDesk
         static readonly ConditionalWeakTable<Zone,Session> Sessions=new ConditionalWeakTable<Zone,Session>();
         readonly Session state;
         readonly DeskController controller;
-        readonly Button select, language, copy, clear;
+        readonly Button select, language, copy, clear, share;
         readonly TextBlock status=View.Text("",11,View.Muted);
         readonly TextBox result;
         readonly StackPanel prompt;
         readonly Border field;
-        readonly Brush idle=View.Brush("#A0FFFFFF");
         readonly string accent;
         internal string Result { get { return state.Text; } }
         internal string Message { get { return state.Note; } }
@@ -81,7 +80,10 @@ namespace LingxiDesk
             View.Docked(tools,select);
             View.Docked(tools,copy,Dock.Right);
             var middle=View.Row(); middle.HorizontalAlignment=HorizontalAlignment.Center;
-            middle.Children.Add(language); middle.Children.Add(clear); tools.Children.Add(middle);
+            share=View.Tool("\uE72D","保存识别结果到便签或待办",delegate {
+                if (controller!=null) controller.ShareText(share,result.SelectionLength>0 ? result.SelectedText : state.Text);
+            });
+            middle.Children.Add(language); middle.Children.Add(share); middle.Children.Add(clear); tools.Children.Add(middle);
             View.Docked(this,status,Dock.Bottom).Margin=new Thickness(2,5,1,0);
             var area=new Grid();
             prompt=new StackPanel { HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center };
@@ -95,13 +97,14 @@ namespace LingxiDesk
                 Background=Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(8,6,6,6),
                 TextWrapping=TextWrapping.Wrap, IsReadOnly=true, VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled, AllowDrop=true, IsUndoEnabled=false };
+            WidgetPalette.Edit(result);
             AutomationProperties.SetName(result,"识别结果");
             area.Children.Add(result);
-            field=new Border { CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),
-                BorderBrush=View.Brush("#A0CCDBEA"), Background=idle, Child=area };
+            field=new Border { CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),Child=area };
+            WidgetPalette.Inset(field);
             Children.Add(field);
             PreviewDragEnter+=Drag; PreviewDragOver+=Drag;
-            PreviewDragLeave+=delegate { field.Background=idle; };
+            PreviewDragLeave+=delegate { WidgetPalette.Inset(field); };
             PreviewDrop+=Dropped;
             Loaded+=delegate { state.Changed-=Update; state.Changed+=Update; Update(); };
             Unloaded+=delegate {
@@ -125,6 +128,7 @@ namespace LingxiDesk
             ((TextBlock)((StackPanel)select.Content).Children[1]).Text=busy ? "取消" : "选图";
             AutomationProperties.SetName(select,busy ? "取消识别" : "选择图片");
             copy.IsEnabled=clear.IsEnabled=has;
+            share.IsEnabled=has && controller!=null;
             language.IsEnabled=!busy;
             language.ToolTip="识别语言 · "+(state.Language ?? "跟随系统");
         }
@@ -195,13 +199,13 @@ namespace LingxiDesk
         {
             bool ok=(e.AllowedEffects & DragDropEffects.Copy)!=0 && GetPath(e.Data)!=null;
             e.Effects=ok ? DragDropEffects.Copy : DragDropEffects.None;
-            field.Background=ok ? View.Brush("#D5EBFF") : idle;
+            WidgetPalette.Inset(field,ok);
             e.Handled=true;
         }
 
         async void Dropped(object sender,DragEventArgs e)
         {
-            field.Background=idle;
+            WidgetPalette.Inset(field);
             string path=GetPath(e.Data);
             bool valid=path!=null && (e.AllowedEffects & DragDropEffects.Copy)!=0;
             e.Effects=valid ? DragDropEffects.Copy : DragDropEffects.None;

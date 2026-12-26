@@ -51,7 +51,7 @@ namespace LingxiDesk
         sealed class Mock : HttpMessageHandler
         {
             internal int User, Health, Logout, Searches, Expire;
-            internal bool LoginOnly, ChangedUser, BadOrigin, BadHeader, Closed;
+            internal bool LoginOnly, ChangedUser, BadOrigin, BadHeader, Closed, NoKnowledge;
             internal readonly TaskCompletionSource<HttpResponseMessage> Delay =
                 new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
             internal readonly TaskCompletionSource<bool> Arrived =
@@ -98,10 +98,11 @@ namespace LingxiDesk
                     return JsonResponse(new { ok=true });
                 }
                 if (path=="/api/auth/me") return JsonResponse(new { user=new { id=ChangedUser ? 88 : User,name=Name } });
-                if (path=="/api/kb") return JsonResponse(new { kbs=new object[0] },LoginOnly && User==0 ? 401 : 200);
+                if (path=="/api/kb") return JsonResponse(new { kbs=new object[0] },NoKnowledge ? 404 : LoginOnly && User==0 ? 401 : 200);
                 if (path=="/api/search")
                 {
                     Searches++;
+                    if (LoginOnly && User==0) return JsonResponse(new {},401);
                     if (uri.Query=="?q=wait")
                     {
                         WaitToken=token;
@@ -161,6 +162,10 @@ namespace LingxiDesk
             await Reject(client.GetAsync("https://other.invalid/api/search",None),"接口");
             await Reject(client.GetAsync("/api/../unrelated",None),"接口");
             var visitor=attempts.Last();
+            Check(visitor.Searches==1,"访客连接未检查检索权限");
+            visitor.NoKnowledge=true;
+            await Reject(client.GetAsync("/api/kb",None),"缺少知识库接口");
+            Check(client.Connected,"缺少知识库导致其他功能断开");
             visitor.Expire=503;
             await Reject(client.GetAsync("/api/search",None),"模型");
             client.Disconnect();

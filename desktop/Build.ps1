@@ -8,7 +8,7 @@ $fw = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $fw 'csc.exe'
 $icon = Join-Path $build 'Desk.ico'
 $app = Join-Path $build 'LingxiDesk.exe'
-$package = Join-Path $out 'LingxiDesk-0.4.0-x64-Setup.exe'
+$package = Join-Path $out 'LingxiDesk-0.5.0-x64-Setup.exe'
 & $compiler /nologo /target:exe /platform:x64 /codepage:65001 /reference:System.Drawing.dll "/out:$build\MakeIcon.exe" "$PSScriptRoot\tools\MakeIcon.cs"
 if ($LASTEXITCODE) { throw '图标工具编译失败' }
 & "$build\MakeIcon.exe" $icon
@@ -26,7 +26,7 @@ $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\src" -File -Filter '*.cs'
 & $compiler @options /target:winexe "/out:$app" @sources
 if ($LASTEXITCODE) { throw '桌面程序编译失败' }
 if ($Tests -or $LiveWeather) {
-    $cases = @('LayoutTest','PhaseTwo','PhaseThree','WeatherServiceTest','BasicWidgetsTest','GlassTest','OcrTest','ConversationTest','ClientTest','PhaseFour') | ForEach-Object { "$PSScriptRoot\tests\$_.cs" }
+    $cases = @('LayoutTest','PhaseTwo','PhaseThree','WeatherServiceTest','BasicWidgetsTest','GlassTest','OcrTest','ConversationTest','ClientTest','PhaseFour','ParcelTest','PhaseFive') | ForEach-Object { "$PSScriptRoot\tests\$_.cs" }
     & $compiler @options /target:exe /main:LingxiDesk.LayoutTest "/out:$build\LayoutTest.exe" @sources @cases
     if ($LASTEXITCODE) { throw '布局测试编译失败' }
     $mode = if ($LiveWeather) { '--live-weather' } else { '--offline' }
@@ -46,7 +46,7 @@ if (!$SkipSetup) {
     if ($Tests -or $LiveWeather) {
         & $package --self-test | Out-String
         if ($LASTEXITCODE) { throw '安装器隔离测试失败' }
-        foreach ($ver in @('0.1.0','0.2.0','0.3.0')) {
+        foreach ($ver in @('0.1.0','0.2.0','0.3.0','0.4.0')) {
             $old = Join-Path $out "LingxiDesk-$ver-x64-Setup.exe"
             if (!(Test-Path -LiteralPath $old)) { Write-Warning "缺少 $ver 原包，未做该版升级验证"; continue }
             & $package --upgrade-test $old | Out-String

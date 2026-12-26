@@ -173,8 +173,9 @@ namespace LingxiDesk
             }
             var days = new UniformGrid { Columns=3 };
             foreach (var d in report.Days) days.Children.Add(Day(d));
-            View.Docked(root,new Border { Height=preview ? 49 : 59,CornerRadius=new CornerRadius(10),
-                Background=View.Brush("#ABFFFFFF"),Child=days },Dock.Bottom);
+            var forecast=View.Docked(root,new Border { Height=preview ? 49 : 59,CornerRadius=new CornerRadius(10),
+                Child=days },Dock.Bottom);
+            WidgetPalette.Inset(forecast);
             var now = View.Row();
             now.Children.Add(Icon(report.Code,report.IsDay,64));
             var temp = View.Text(Degrees(report.Temperature),43,View.Ink,true);

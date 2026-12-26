@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.4.0", 12, View.Muted);
+            var ver = View.Text("0.5.0", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -122,6 +122,7 @@ namespace LingxiDesk
                 View.Menu(sizes, v + " 像素", delegate { c.Change(delegate { c.Model.Size = v; }); }, v == c.Model.Size);
             }
             var opacity = View.Menu(menu, "分区背景不透明度", null);
+            opacity.ToolTip="液态玻璃分区与组件同步调节透光底色，保留整面磨砂层";
             foreach (int value in new [] { 10,20,30,40,55,75,91,100 })
             {
                 int v = value;
@@ -197,13 +198,6 @@ namespace LingxiDesk
                 });
                 multi.ToolTip = "点击多个图标后一起拖动，也可以按住 Ctrl 或 Shift 选择";
                 commands.Children.Add(multi);
-                var theme = View.Button("主题", "\uE790", delegate { });
-                theme.ToolTip = "统一更改全部分区的主题。单个分区可从「…」单独设置";
-                theme.Click += delegate {
-                    var menu = new ContextMenu();
-                    c.FillThemes(menu,null); View.Popup(theme,menu);
-                };
-                commands.Children.Add(theme);
             }
             else if (!c.Active)
             {
@@ -213,6 +207,17 @@ namespace LingxiDesk
                 commands.Children.Add(only);
             }
             if (WidgetsPage) UpdateConnection();
+            var theme = View.Button("主题", "\uE790", delegate { });
+            theme.ToolTip = "统一更改全部分区和组件的主题，清除单独主题。点「…」可为单个项目另选主题";
+            theme.Click += delegate {
+                var menu = new ContextMenu();
+                c.FillThemes(menu,null); View.Popup(theme,menu);
+            };
+            commands.Children.Add(theme);
+            var presets = View.Button("布局模板", "\uE8A9", delegate { });
+            presets.ToolTip = "套用预设、保存与恢复自己的桌面布局";
+            presets.Click += delegate { c.PresetMenu(presets); };
+            commands.Children.Add(presets);
             undo = View.Button("撤销", "\uE7A7", c.Undo);
             UpdateUndo();
             commands.Children.Add(undo);

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,10 +28,38 @@ namespace LingxiDesk
             return hint;
         }
 
+        static Button DeploymentLink(string title,string icon,string site,bool primary=false)
+        {
+            var link=View.Button(title,icon,delegate {
+                try { Process.Start(new ProcessStartInfo(site) { UseShellExecute=true }); }
+                catch { View.Notice("请在浏览器中打开 "+site); }
+            },primary,!primary);
+            link.ToolTip=site;
+            link.Padding=new Thickness(9,5,9,5);
+            link.Margin=new Thickness(0,0,4,0);
+            return link;
+        }
+
+        internal static FrameworkElement DeploymentHint()
+        {
+            var panel=new StackPanel();
+            panel.Children.Add(View.Text("还没有安装灵犀？",14,View.Ink,true));
+            var intro=Hint("请从发布页下载安装包，按指南部署并启动服务。也可连接已有服务。只使用本机组件可跳过。");
+            intro.Margin=new Thickness(0,4,0,6);
+            panel.Children.Add(intro);
+            var links=new WrapPanel();
+            links.Children.Add(DeploymentLink("下载灵犀","\uE896",LingxiClient.Releases,true));
+            links.Children.Add(DeploymentLink("部署指南","\uE8A5",LingxiClient.Deployment));
+            links.Children.Add(DeploymentLink("GitHub 仓库","\uE8A7",LingxiClient.Repository));
+            panel.Children.Add(links);
+            return new Border { Background=View.Brush("#EEF6FF"),CornerRadius=new CornerRadius(12),
+                Padding=new Thickness(14,11,14,10),Child=panel,Margin=new Thickness(0,12,0,4) };
+        }
+
         internal void ConnectLingxi(Window owner)
         {
             if (connection!=null) { connection.Activate(); return; }
-            var window=ServiceWindow(owner,"灵犀连接",485,493);
+            var window=ServiceWindow(owner,"灵犀连接",500,Lingxi.Connected ? 430 : 594);
             connection=window;
             window.ResizeMode=ResizeMode.NoResize;
             var page=new DockPanel { Margin=new Thickness(24,18,24,18) };
@@ -42,7 +71,7 @@ namespace LingxiDesk
             window.Content=page;
             bool connected=Lingxi.Connected;
             stack.Children.Add(View.Text(connected ? "管理连接" : "连接已有灵犀",21,View.Ink,true));
-            stack.Children.Add(Hint("请先启动灵犀服务。只用桌面快搜或拖图取字时，无需连接。"));
+            if (!connected) stack.Children.Add(DeploymentHint());
             var url=new TextBox { Text=Lingxi.Address,Padding=new Thickness(8),FontSize=14,IsReadOnly=connected };
             stack.Children.Add(Hint("服务地址 · 远程连接需要 HTTPS"));
             stack.Children.Add(url);
@@ -83,6 +112,7 @@ namespace LingxiDesk
                     if (stop.IsCancellationRequested) return;
                     state.Text=ex is InvalidOperationException ? ex.Message : "无法建立会话，请检查账号或服务状态。";
                     state.Foreground=View.Brush("#A33D26");
+                    state.BringIntoView();
                     submit.IsEnabled=url.IsEnabled=name.IsEnabled=password.IsEnabled=true;
                     password.Clear();
                 }

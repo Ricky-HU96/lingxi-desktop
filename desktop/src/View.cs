@@ -34,9 +34,11 @@ namespace LingxiDesk
 
         internal static TextBlock Text(string text, double size = 14, string color = Ink, bool bold = false)
         {
-            return new TextBlock { Text = text, FontSize = size, FontFamily = Font, Foreground = Brush(color),
+            var block = new TextBlock { Text = text, FontSize = size, FontFamily = Font,
                 FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis };
+            WidgetPalette.Ink(block,color);
+            return block;
         }
 
         internal static TextBlock Symbol(string glyph, double size, string color = Muted)
@@ -73,6 +75,7 @@ namespace LingxiDesk
                 Background = Brush(primary ? Blue : plain ? "#00FFFFFF" : "#FFFFFF"),
                 BorderThickness = new Thickness(primary || plain ? 0 : 1), BorderBrush = Brush("#D8E2ED"),
                 Padding = new Thickness(12, 8, 12, 8), MinHeight = 34, Margin = new Thickness(0, 0, 8, 0) };
+            if (!primary && !plain) WidgetPalette.ButtonFace(b);
             System.Windows.Automation.AutomationProperties.SetName(b, label ?? "");
             b.Click += delegate { action(); };
             return b;

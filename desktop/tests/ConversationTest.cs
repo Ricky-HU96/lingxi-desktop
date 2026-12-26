@@ -178,7 +178,9 @@ namespace LingxiDesk
             int sent=0,created=0;
             string selection="";
             var shared="公共测试模型";
+            string copied=null;
             var api=new ConversationApi {
+                Share=delegate(FrameworkElement sender,string body) { copied=body; },
                 Connected=delegate { return true; },
                 Get=delegate(string path,CancellationToken token) {
                     Check(path=="/api/chat2/models","可用模型列表路径");
@@ -199,6 +201,8 @@ namespace LingxiDesk
             var session=new ConversationSession(api,false);
             var panel=Panel(session);
             session.Draft="旧版消息"; session.Send().GetAwaiter().GetResult();
+            Click(panel,"保存回答到便签或待办");
+            Check(copied=="测试内容" && sent==1,"组件转存重复发送或未传递回答");
             var entry=Find<TextBox>(panel).Single();
             entry.Text="暂不发送的草稿";
             var options=Click(panel,"选择回答模型").ContextMenu.Items.OfType<MenuItem>().ToList();

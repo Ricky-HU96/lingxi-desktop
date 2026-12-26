@@ -186,7 +186,7 @@ namespace LingxiDesk
             input.BorderThickness = new Thickness(0);
             input.FontFamily = View.Font;
             input.FontSize = size;
-            input.Foreground = View.Brush(View.Ink);
+            WidgetPalette.Edit(input);
             input.VerticalContentAlignment = multiline ? VerticalAlignment.Top : VerticalAlignment.Center;
             input.AcceptsReturn = multiline;
             input.TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap;
@@ -242,6 +242,7 @@ namespace LingxiDesk
                 MinHeight = 28, MaxHeight = 80, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 AllowDrop = false, ToolTip = "按回车保存，按 Esc 取消"
             };
+            WidgetPalette.Edit(input);
             AutomationProperties.SetName(input, "编辑待办内容");
             Action<bool> finish = delegate(bool save)
             {
@@ -254,7 +255,7 @@ namespace LingxiDesk
             };
             var cancel = View.Tool("\uE711", "取消修改", delegate { finish(false); });
             var accept = View.Tool("\uE73E", "保存修改", delegate { finish(true); });
-            accept.Background = View.Brush("#DFF3EB");
+            WidgetPalette.Choose(accept,true);
             accept.IsEnabled = !String.IsNullOrWhiteSpace(input.Text);
             input.TextChanged += delegate { accept.IsEnabled = !String.IsNullOrWhiteSpace(input.Text); };
             input.KeyDown += delegate(object sender, KeyEventArgs e)
@@ -315,7 +316,7 @@ namespace LingxiDesk
                 Action style = delegate
                 {
                     label.TextDecorations = task.Done ? TextDecorations.Strikethrough : null;
-                    label.Foreground = View.Brush(task.Done ? View.Muted : View.Ink);
+                    WidgetPalette.Ink(label,task.Done ? View.Muted : View.Ink);
                 };
                 style();
                 if (preview)
@@ -393,7 +394,7 @@ namespace LingxiDesk
                     scroll.ScrollToEnd();
                     input.Focus();
                 });
-                add.Background = View.Brush(View.Tints[z.Tint]);
+                WidgetPalette.Choose(add,true);
                 add.IsEnabled = !String.IsNullOrWhiteSpace(input.Text);
                 input.TextChanged += delegate
                 {

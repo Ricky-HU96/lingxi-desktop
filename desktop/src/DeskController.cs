@@ -354,8 +354,8 @@ namespace LingxiDesk
             View.Menu(menu, "重命名", delegate { EditZone(z); });
             View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { z.Locked = !z.Locked; }); });
             View.Menu(menu, (z.Fold ? "展开" : "折叠") + (z.IsWidget ? "组件" : "分区"), delegate { Change(delegate { z.Fold = !z.Fold; }); });
-            if (!z.IsWidget) AddThemeMenu(menu, z);
-            else WidgetSettings(menu,z,Window.GetWindow(target));
+            AddThemeMenu(menu, z);
+            if (z.IsWidget) WidgetSettings(menu,z,Window.GetWindow(target));
             var colors = View.Menu(menu, z.IsWidget ? "组件颜色" : "分区颜色", null);
             for (int j = 0; j < View.Labels.Length; j++)
             {
@@ -366,6 +366,8 @@ namespace LingxiDesk
             menu.Items.Add(new Separator());
             if (z.IsWidget)
             {
+                if (z.Kind=="note")
+                    View.Menu(menu,"把便签转为待办",delegate { ShareText(target,z.Text,true); }).IsEnabled=!String.IsNullOrWhiteSpace(z.Text);
                 View.Menu(menu, "添加组件", OpenWidgets);
                 View.Menu(menu, "移除组件", delegate { HideWidget(z); });
             }

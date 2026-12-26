@@ -25,7 +25,8 @@ namespace LingxiDesk
             new WidgetCatalog("search","桌面快搜","\uE721","桌面图标与灵犀资料",0,342),
             new WidgetCatalog("ocr","拖图取字","\uE8A5","本机离线文字识别",1,315),
             new WidgetCatalog("chat","灵犀聊天","\uE8BD","提问与连续对话",2,376),
-            new WidgetCatalog("knowledge","知识库","\uE736","指定资料库问答",3,386)
+            new WidgetCatalog("knowledge","知识库","\uE736","指定资料库问答",3,386),
+            new WidgetCatalog("parcel","快递查询","\uE7B8","查物流与取件待办",3,340)
         };
         internal static readonly WidgetCatalog[] All = Basic.Concat(Tools).ToArray();
         internal static bool Known(string kind) { return All.Any(w=>w.Kind == kind); }

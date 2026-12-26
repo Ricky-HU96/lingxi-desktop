@@ -51,6 +51,7 @@ namespace LingxiDesk
             go=View.Button("搜索","\uE721",Submit,true);
             go.Margin=new Thickness(7,0,0,0); go.Padding=new Thickness(9,5,9,5);
             View.Docked(line,go,Dock.Right);
+            WidgetPalette.Edit(input);
             AutomationProperties.SetName(input,"搜索关键词");
             input.TextChanged+=delegate { Cancel(); Reset(); };
             input.KeyDown+=delegate(object s,KeyEventArgs e) {
@@ -91,8 +92,8 @@ namespace LingxiDesk
         {
             if (online!=remote) { Cancel(); online=remote; ClearHistory(); }
             else if (pending!=null) { input.Focus(); return; }
-            local.Background=online ? Brushes.Transparent : View.Brush("#CFE6FD");
-            library.Background=online ? View.Brush("#CFE6FD") : Brushes.Transparent;
+            WidgetPalette.Choose(local,!online);
+            WidgetPalette.Choose(library,online);
             Reset();
             input.Focus();
         }
@@ -105,7 +106,7 @@ namespace LingxiDesk
             {
                 if (!desk.Lingxi.Connected)
                 {
-                    status.Text="请先连接已有的灵犀服务。";
+                    status.Text="未连接灵犀。尚未安装可查看部署指南。";
                     results.Children.Add(View.Button("连接灵犀","\uE71B",delegate { desk.ConnectLingxi(Window.GetWindow(root)); }));
                     go.IsEnabled=false;
                 }
