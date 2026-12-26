@@ -12,7 +12,8 @@ namespace LingxiDesk
         public string Key, Monitor, Theme;
         public double Left, Top, Width, Height;
         public int Tint;
-        public bool Fold;
+        public bool Fold, AutoFit, StackFront;
+        public string StackId;
         internal PanelSlot Copy() { return (PanelSlot)MemberwiseClone(); }
         internal bool Valid()
         {
@@ -25,7 +26,8 @@ namespace LingxiDesk
     public sealed class DeskPreset
     {
         public string Name, Theme;
-        public int Opacity, Size;
+        public int Opacity, Size, WidgetOpacity;
+        public string WidgetTheme, LowInk, WidgetLowInk;
         public List<PanelSlot> Slots=new List<PanelSlot>();
         internal DeskPreset Copy()
         {
@@ -41,18 +43,22 @@ namespace LingxiDesk
         }
         internal static DeskPreset Capture(string name,Layout layout,IEnumerable<Zone> visible)
         {
-            var preset=new DeskPreset { Name=name,Theme=layout.Theme,Opacity=layout.Opacity,Size=layout.Size };
+            var preset=new DeskPreset { Name=name,Theme=layout.Theme,Opacity=layout.Opacity,Size=layout.Size,
+                WidgetTheme=layout.StyleId(true),WidgetOpacity=layout.Alpha(true),LowInk=layout.LowInk,WidgetLowInk=layout.WidgetLowInk };
             // 面板预览中的新组件可能还没定位，在副本上排好位置再保存。
             var plan=visible.Select(z=>z.Copy()).ToList();
             PlacementGrid.Assign(plan,false);
             foreach (var z in plan)
                 preset.Slots.Add(new PanelSlot { Key=z.Key, Monitor=z.Monitor, Theme=z.Theme, Left=z.Left, Top=z.Top,
-                    Width=z.Width, Height=z.Height, Tint=z.Tint, Fold=z.Fold });
+                    Width=z.Width, Height=z.Height, Tint=z.Tint, Fold=z.Fold,AutoFit=z.AutoFit,
+                    StackId=z.StackId,StackFront=z.StackFront });
             return preset;
         }
         internal void Restore(Layout layout,List<Zone> visible)
         {
             layout.Theme=Theme; layout.Opacity=Opacity; layout.Size=Size;
+            layout.WidgetTheme=WidgetTheme ?? Theme; layout.WidgetOpacity=WidgetOpacity>0 ? WidgetOpacity : Opacity;
+            layout.LowInk=LowInk; layout.WidgetLowInk=WidgetLowInk;
             var target=Slots.ToDictionary(s=>s.Key);
             foreach (var z in visible)
             {
@@ -60,10 +66,12 @@ namespace LingxiDesk
                 if (!target.TryGetValue(z.Key,out s)) continue;
                 z.Theme=s.Theme; z.Tint=s.Tint;
                 if (z.Locked) continue;
-                z.Fold=s.Fold;
+                z.Fold=s.Fold; z.AutoFit=s.AutoFit;
+                z.StackId=s.StackId; z.StackFront=s.StackFront;
                 z.Monitor=s.Monitor;
                 z.Left=s.Left; z.Top=s.Top; z.Width=s.Width; z.Height=s.Height; z.Placed=true;
             }
+            layout.NormalizeStacks();
             // 新添加的组件留在桌面。若占用了模板位置，只为这些未锁定的项目重新找空位。
             var restored=visible.Where(z=>z.Placed && target.ContainsKey(z.Key)).Select(PlacementGrid.Resolve).ToList();
             foreach (var extra in visible.Where(z=>!z.Locked && z.Placed && !target.ContainsKey(z.Key)))
@@ -91,7 +99,7 @@ namespace LingxiDesk
         };
         internal void Apply(Layout model,List<Zone> zones)
         {
-            model.ApplyTheme(Theme);
+            model.ApplyTheme(Theme); model.ApplyTheme(Theme,true); model.WidgetOpacity=Opacity;
             model.Size=Size; model.Opacity=Opacity;
             var selected=new List<Zone>();
             foreach (string kind in Kinds)
@@ -191,7 +199,7 @@ namespace LingxiDesk
             var foot=View.Docked(page,Hint("应用后可撤销。模板不会移动原文件或改写组件内容。"),Dock.Bottom);
             foot.Margin=new Thickness(0,10,0,0);
             var list=new StackPanel { Margin=new Thickness(0,0,6,0) };
-            list.Children.Add(Hint("预设会统一主题、排列未锁定的分区和组件，并补齐下列组件。"));
+            list.Children.Add(Hint("整套预设会更改两类主题和不透明度、排列未锁定项目并补齐组件。"));
             foreach (var item in DeskPack.All)
             {
                 var pack=item;

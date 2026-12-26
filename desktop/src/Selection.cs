@@ -42,7 +42,8 @@ namespace LingxiDesk
             b.Background = on ? View.Brush("#CDE7FF") : Brushes.Transparent;
             b.BorderBrush = on ? View.Brush("#267AC8") : Brushes.Transparent;
             var label = (TextBlock)((StackPanel)b.Content).Children[1];
-            label.Foreground = View.Brush(on ? View.Ink : (string)label.Tag);
+            if (on) label.Foreground=View.Brush(View.Ink);
+            else WidgetPalette.Ink(label,View.Ink);
             System.Windows.Automation.AutomationProperties.SetItemStatus(b,on ? "已选择" : "");
         }
 

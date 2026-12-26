@@ -240,6 +240,8 @@ namespace LingxiDesk
 
         internal void Update()
         {
+            Model.NormalizeStacks();
+            foreach (var panel in Model.Zones) if (panel.AutoFit || panel.FitWidth>0) Refit(panel);
             PruneWeather();
             Home.Refresh();
             if (!Active) return;
@@ -267,9 +269,13 @@ namespace LingxiDesk
                 {
                     Windows[z.Key] = w = new ZoneWindow(this, z);
                     w.Position();
-                    if (TestFolder == null) { w.Show(); w.SendBack(); }
                 }
                 else w.Bind(z);
+                if (TestFolder==null)
+                {
+                    if (z.StackHidden && w.IsVisible) w.Hide();
+                    if (!z.StackHidden && !w.IsVisible) { w.Show(); w.SendBack(); }
+                }
             }
             PollWeather();
             SaveLater();
@@ -350,10 +356,23 @@ namespace LingxiDesk
 
         internal void ZoneOptions(Zone z, FrameworkElement target)
         {
+            View.Popup(target,ZoneMenu(z,target));
+        }
+
+        internal ContextMenu ZoneMenu(Zone z, FrameworkElement target)
+        {
             var menu = new ContextMenu();
             View.Menu(menu, "重命名", delegate { EditZone(z); });
-            View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { z.Locked = !z.Locked; }); });
-            View.Menu(menu, (z.Fold ? "展开" : "折叠") + (z.IsWidget ? "组件" : "分区"), delegate { Change(delegate { z.Fold = !z.Fold; }); });
+            View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { bool next=!z.Locked; foreach (var part in Model.Members(z)) part.Locked=next; }); });
+            View.Menu(menu, (z.Fold ? "展开" : "折叠") + (z.IsWidget ? "组件" : "分区"), delegate { ToggleFold(z); });
+            if (!z.IsWidget)
+            {
+                var fit=View.Menu(menu,"按图标数量自适应大小",delegate {
+                    Change(delegate { z.AutoFit=!z.AutoFit; });
+                },z.AutoFit);
+                fit.ToolTip="按图标行列收放，空间不足时保留滚动条。手动缩放可恢复固定尺寸";
+            }
+            else StackMenu(menu,z);
             AddThemeMenu(menu, z);
             if (z.IsWidget) WidgetSettings(menu,z,Window.GetWindow(target));
             var colors = View.Menu(menu, z.IsWidget ? "组件颜色" : "分区颜色", null);
@@ -388,7 +407,7 @@ namespace LingxiDesk
                 View.Menu(menu, "打开整理面板", Show);
                 View.Menu(menu, WidgetsOnly ? "收起全部组件" : "还原系统桌面", delegate { Restore(); Show(); });
             }
-            View.Popup(target, menu);
+            return menu;
         }
 
         internal void RunItem(DeskItem item, Action<DeskItem> action)

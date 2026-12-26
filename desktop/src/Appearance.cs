@@ -8,15 +8,16 @@ namespace LingxiDesk
 {
     public sealed partial class Layout
     {
-        internal void ApplyTheme(string id)
+        internal void ApplyTheme(string id,bool widgets=false)
         {
             if (!Appearance.All.Any(p=>p.Id==id)) throw new ArgumentException("未识别的主题。");
-            Theme=id;
-            foreach (var section in Zones.Concat(Widgets)) section.Theme=null;
+            SplitAppearance();
+            if (widgets) WidgetTheme=id; else Theme=id;
+            foreach (var section in widgets ? Widgets : Zones) section.Theme=null;
         }
     }
 
-    // 分区与组件共用一套主题，保持每个实例独立的强调色。
+    // 两类面板各自选择默认主题，实例还可单独设置主题和强调色。
     internal sealed class Appearance
     {
         internal readonly string Id, Name;
@@ -28,14 +29,11 @@ namespace LingxiDesk
         Appearance(string id, string name) { Id = id; Name = name; }
         internal static Appearance For(Layout layout, Zone z)
         {
-            string key = z.Theme ?? layout.Theme;
+            string key = z.Theme ?? layout.StyleId(z.IsWidget);
             return All.FirstOrDefault(p=>p.Id==key) ?? All[0];
         }
         internal bool Dark { get { return Id=="night"; } }
         internal bool Glass { get { return Id=="glass"; } }
-        internal string Ink { get { return Dark ? "#F5FAFF" : Glass ? "#0C2338" : View.Ink; } }
-        internal string Muted { get { return Dark ? "#D5E4F3" : Glass ? "#243D54" : View.Muted; } }
-        internal string Accent(Zone z) { return Dark ? View.Tints[z.Tint] : View.Colors[z.Tint]; }
 
         internal Brush Surface(int tint, double opacity)
         {
@@ -65,12 +63,6 @@ namespace LingxiDesk
             return gradient;
         }
 
-        internal void StyleButton(Button button)
-        {
-            if (!Dark && !Glass) return;
-            var glyph = ((StackPanel)button.Content).Children[0] as TextBlock;
-            if (glyph!=null) glyph.Foreground=View.Brush(Muted);
-        }
     }
 
     internal sealed partial class DeskController
@@ -81,11 +73,11 @@ namespace LingxiDesk
             FillThemes(root,zone);
         }
 
-        internal void FillThemes(ItemsControl menu, Zone zone)
+        internal void FillThemes(ItemsControl menu, Zone zone,bool widgets=false)
         {
             if (zone != null)
             {
-                View.Menu(menu, "跟随全局",delegate { Change(delegate { zone.Theme=null; }); },zone.Theme == null);
+                View.Menu(menu, zone.IsWidget ? "跟随组件主题" : "跟随分区主题",delegate { Change(delegate { zone.Theme=null; }); },zone.Theme == null);
                 menu.Items.Add(new Separator());
             }
             foreach (var preset in Appearance.All)
@@ -93,10 +85,10 @@ namespace LingxiDesk
                 var current = preset;
                 var m = View.Menu(menu,current.Name,delegate {
                     Change(delegate {
-                        if (zone == null) Model.ApplyTheme(current.Id);
+                        if (zone == null) Model.ApplyTheme(current.Id,widgets);
                         else zone.Theme = current.Id;
                     });
-                }, (zone == null ? Model.Theme : zone.Theme) == current.Id);
+                }, (zone == null ? Model.StyleId(widgets) : zone.Theme) == current.Id);
                 var swatch = new Border { Width=94, Height=37, CornerRadius=new CornerRadius(8),
                     BorderThickness=new Thickness(1), BorderBrush=View.Brush("#C9D7E5"),
                     Background=current.Surface(zone == null ? 0 : zone.Tint,1) };

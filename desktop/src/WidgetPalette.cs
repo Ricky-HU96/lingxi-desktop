@@ -28,6 +28,9 @@ namespace LingxiDesk
             Layers(Dark,"#55081021","#547493B5","#315E86","#344F6D","#730B1727");
             Layers(Glass,"#34F5FBFF","#7097B0C4","#7698C8EB","#69F6FBFF","#46F7FBFF");
             Layers(Warm,"#6AFFF3DD","#D9CBB7","#F7DDBB","#FFFCF6","#FFFCF6");
+            Plain[GlassSurface.ShadowKey]=GlassSurface.Light;
+            Glass[GlassSurface.ShadowKey]=GlassSurface.Light;
+            Dark[GlassSurface.ShadowKey]=GlassSurface.Dark;
             if (Application.Current!=null) Application.Current.Resources.MergedDictionaries.Add(Plain);
         }
 
@@ -54,6 +57,20 @@ namespace LingxiDesk
             if (theme.Dark) card.Resources.MergedDictionaries.Add(Dark);
             if (theme.Glass) card.Resources.MergedDictionaries.Add(Glass);
             if (theme.Id=="linen") card.Resources.MergedDictionaries.Add(Warm);
+        }
+
+        internal static void Contrast(FrameworkElement card,Appearance theme,double opacity,double brightness,string mode)
+        {
+            if (opacity>.55) return;
+            // 估算透过面板后的亮度。更换卡片自己的颜色资源，不重建正在编辑的内容。
+            double cover=theme.Glass ? GlassSurface.Cover(opacity) : opacity;
+            double tone=(theme.Dark ? 46 : 244)*cover+brightness*(1-cover);
+            bool light=mode=="light" || (mode!="dark" && tone<132);
+            var palette=light ? Dark : Glass;
+            var layers=card.Resources.MergedDictionaries;
+            if (layers.Count==1 && layers[0]==palette) return;
+            layers.Clear();
+            layers.Add(palette);
         }
 
         static void Use(FrameworkElement target,DependencyProperty property,object key)

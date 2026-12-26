@@ -121,7 +121,7 @@ namespace LingxiDesk
 
         static void Widgets(DeskController desk,string output)
         {
-            var model=desk.Model;
+            var model=desk.Model; model.ApplyTheme("glass",true); model.WidgetOpacity=10;
             var note=model.AddWidget("note");
             note.Text="给明天的自己\n\n整理旅途中的照片，挑出最喜欢的三张。";
             var tasks=model.AddWidget("todo");
@@ -143,13 +143,14 @@ namespace LingxiDesk
             var entry=card;
             window.Bind(note);
             Check(window.Content==entry,"无变动却重建输入框");
-            model.ApplyTheme("glass");
+            model.ApplyTheme("glass",true);
             window.Bind(note);
             Check(window.Content!=entry && note.Theme==null && Appearance.For(model,note).Glass,"统一应用时未清除组件单独主题");
             window.Dismiss();
             foreach (var style in new [] { "night","glass" })
             {
-                model.ApplyTheme(style);
+                model.ApplyTheme(style,true);
+                model.WidgetOpacity=style=="night" ? 91 : 10;
                 foreach (var kind in WidgetCatalog.All)
                 {
                     var widget=new Zone { Kind=kind.Kind,Title=kind.Name,Key=Guid.NewGuid().ToString("N") };

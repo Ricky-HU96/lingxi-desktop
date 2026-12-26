@@ -39,8 +39,8 @@ namespace LingxiDesk
         {
             var monitor = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == z.Monitor) ?? Screen.PrimaryScreen;
             Rect area = Area(monitor);
-            double w = Math.Max(z.MinWidth, Math.Min(area.Width - 8, z.Width));
-            double h = z.Fold ? 48 : Math.Max(z.MinHeight, Math.Min(area.Height - 8, z.Height));
+            double w = Math.Max(z.MinWidth, Math.Min(area.Width - 8, z.AutoFit && z.FitWidth>0 ? z.FitWidth : z.Width));
+            double h = z.Fold ? 48 : Math.Max(z.MinHeight, Math.Min(area.Height - 8, z.AutoFit && z.FitHeight>0 ? z.FitHeight : z.Height));
             return new Rect(area.Left + Math.Max(0, Math.Min(z.Left, area.Width - w)),
                 area.Top + Math.Max(0, Math.Min(z.Top, area.Height - h)), w, h);
         }
@@ -48,6 +48,8 @@ namespace LingxiDesk
         internal static void Assign(List<Zone> panels, bool reset, Zone appearing = null)
         {
             // 每个屏幕单独记住偏移量，拔掉副屏时只临时回到可见区域。
+            var all=panels;
+            panels=all.Where(z=>!z.StackHidden).ToList();
             if (reset) foreach (var z in panels) if (!z.Locked) z.Placed = false;
             var primary = Screen.PrimaryScreen;
             // 未分类隐藏期间，旧位置可能已被别的组件占用。仅在明显遮挡时重新寻找空位。
@@ -78,7 +80,7 @@ namespace LingxiDesk
             foreach (var z in panels.Where(x => !x.Placed || x==relocate))
             {
                 z.Monitor = primary.DeviceName;
-                if (!z.IsWidget && z!=relocate) { z.Width = width; z.Height = height; }
+                if (!z.IsWidget && !z.AutoFit && z!=relocate) { z.Width = width; z.Height = height; }
                 double w = Resolve(z).Width, h = Resolve(z).Height;
                 // 借用相邻窗口的边缘定位，组件优先靠右，图标分区优先靠左。
                 var xs = new List<double> { gap, a.Width - w - gap };
@@ -108,6 +110,7 @@ namespace LingxiDesk
                 }
                 used.Add(Resolve(z)); z.Placed = true;
             }
+            PanelLayout.Sync(all);
         }
     }
 
@@ -149,6 +152,10 @@ namespace LingxiDesk
             KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape && !zone.IsWidget) { controller.ClearPicks(); e.Handled = true; }
             };
+            PreviewMouseWheel+=delegate(object sender,MouseWheelEventArgs args) {
+                if (!modifying && Keyboard.Modifiers==ModifierKeys.None && controller.TurnStack(zone,args.Delta))
+                    args.Handled=true;
+            };
             Bind(z);
         }
 
@@ -161,13 +168,14 @@ namespace LingxiDesk
         public void Position()
         {
             if (modifying) return;
+            if (zone.AutoFit) controller.Refit(zone);
             var box = PlacementGrid.Resolve(zone);
             Left = box.Left; Top = box.Top; Width = box.Width; Height = box.Height;
         }
         public void Bind(Zone z)
         {
             // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
-            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Opacity,
+            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Alpha(z.IsWidget),controller.Model.WidgetLowInk,z.StackId,controller.Model.Members(z).Count,
                 Appearance.For(controller.Model,z).Id, z.ContentRevision,
                 z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.Title);
             if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
@@ -188,27 +196,52 @@ namespace LingxiDesk
             zone.Monitor = screen.DeviceName;
             zone.Left = Math.Max(0, Math.Min(Left - area.Left, area.Width - ActualWidth));
             zone.Top = Math.Max(0, Math.Min(Top - area.Top, area.Height - ActualHeight));
-            zone.Width = Width;
-            if (!zone.Fold) zone.Height = Height;
+            if (!zone.AutoFit) { zone.Width = Width; if (!zone.Fold) zone.Height = Height; }
             zone.Placed = true;
+            PanelLayout.Sync(controller.Model.Members(zone));
             modifying = false;
             Position();
             controller.SaveLater();
         }
 
-        internal void DragTitle(object sender, MouseButtonEventArgs e)
+        internal void BindTitle(Border header)
         {
-            if (e.ClickCount == 2) { controller.Change(delegate { zone.Fold = !zone.Fold; }); return; }
-            if (zone.Locked || e.LeftButton != MouseButtonState.Pressed) return;
-            double left = Left, top = Top;
-            modifying = true;
-            try { DragMove(); }
-            catch (InvalidOperationException) { }
-            finally
-            {
-                if (left != Left || top != Top) { controller.Remember(); Record(); }
-                else modifying = false;
-            }
+            bool pressed=false;
+            Point start=new Point();
+            header.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
+                // 按钮会处理自身的按下事件，只有空白、图标和标题文字进入这里。
+                if (modifying || e.LeftButton!=MouseButtonState.Pressed) return;
+                if (zone.IsWidget && e.ClickCount==2) { controller.ToggleFold(zone); e.Handled=true; return; }
+                start=e.GetPosition(this);
+                pressed=header.CaptureMouse();
+                e.Handled=true;
+            };
+            header.LostMouseCapture+=delegate { pressed=false; };
+            header.MouseLeftButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
+                if (!pressed) return;
+                pressed=false; header.ReleaseMouseCapture();
+                if (!zone.IsWidget && header.IsMouseOver) controller.ToggleFold(zone);
+                e.Handled=true;
+            };
+            header.MouseMove+=delegate(object sender,MouseEventArgs e) {
+                if (!pressed || e.LeftButton!=MouseButtonState.Pressed ||
+                    (e.GetPosition(this)-start).Length<5) return;
+                pressed=false; header.ReleaseMouseCapture();
+                if (zone.Locked) return;
+                double left=Left,top=Top;
+                modifying=true;
+                try { DragMove(); }
+                catch (InvalidOperationException) { }
+                finally
+                {
+                    modifying=false;
+                    if (left!=Left || top!=Top)
+                    {
+                        controller.Remember(); Record();
+                        if (controller.StackAt(zone,new Rect(Left,Top,Width,Height))) controller.Update();
+                    }
+                }
+            };
         }
 
         internal Thumb Gripper()
@@ -219,8 +252,10 @@ namespace LingxiDesk
             grip.DragStarted += delegate { controller.Remember(); modifying = true; };
             grip.DragDelta += delegate(object s, DragDeltaEventArgs e) {
                 var area = PlacementGrid.Area(Screen.FromHandle(handle));
-                Width = Math.Max(zone.MinWidth, Math.Min(area.Right-Left, Width + e.HorizontalChange));
-                Height = Math.Max(zone.MinHeight, Math.Min(area.Bottom-Top, Height + e.VerticalChange));
+                zone.AutoFit=false;
+                var members=controller.Model.Members(zone);
+                Width = Math.Max(members.Max(m=>m.MinWidth), Math.Min(area.Right-Left, Width + e.HorizontalChange));
+                Height = Math.Max(members.Max(m=>m.MinHeight), Math.Min(area.Bottom-Top, Height + e.VerticalChange));
             };
             grip.DragCompleted += delegate { Record(); };
             return grip;
@@ -237,63 +272,75 @@ namespace LingxiDesk
             bool desktop = host != null;
             var items = z.IsWidget ? null : c.In(z);
             var theme = Appearance.For(c.Model,z);
-            double opacity = c.Model.Opacity / 100.0;
-            // 液态玻璃已有整面磨砂保护，所有卡片可共享同一透光度。
-            if (z.IsWidget && !theme.Glass) opacity = Math.Max(theme.Dark ? .83 : .69,opacity);
+            double opacity = c.Model.Alpha(z.IsWidget) / 100.0;
             var surface = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
                 BorderBrush = View.Brush(desktop ? "#90FFFFFF" : "#D6E2EE"), Background = theme.Surface(z.Tint,opacity),
                 AllowDrop = !z.IsWidget, SnapsToDevicePixels = true };
             var grid = new Grid();
             surface.Child = grid;
-            if (z.IsWidget) WidgetPalette.Install(surface,theme);
-            if (theme.Glass)
+            WidgetPalette.Install(surface,theme);
+            if (theme.Glass) GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
+            string ink=z.IsWidget ? c.Model.WidgetLowInk : c.Model.LowInk;
+            Action<double> contrast=null;
+            if (opacity<=.55)
             {
-                GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
-                if (desktop && c.TestFolder==null && !SystemParameters.HighContrast)
-                    WallpaperFrost.Attach(host,GlassSurface.Backdrop(surface));
+                if (!desktop) WidgetPalette.Contrast(surface,theme,opacity,246,null);
+                else if (ink=="light" || ink=="dark") WidgetPalette.Contrast(surface,theme,opacity,0,ink);
+                else contrast=light=>WidgetPalette.Contrast(surface,theme,opacity,light,null);
+            }
+            if (desktop && c.TestFolder==null && !SystemParameters.HighContrast && (theme.Glass || contrast!=null))
+            {
+                var layer=theme.Glass ? GlassSurface.Backdrop(surface) : surface;
+                if (theme.Glass) layer.Opacity=.35+.65*opacity;
+                WallpaperFrost.Attach(host,layer,theme.Glass,contrast);
             }
             var dock = new DockPanel();
             grid.Children.Add(dock);
             var header = new DockPanel { Margin = new Thickness(12, 0, 7, 0), Height = 46, LastChildFill = true };
             var top = new Border { CornerRadius = z.Fold && desktop ? new CornerRadius(13) : new CornerRadius(13,13,0,0),
-                Background = theme.Id=="classic" ? (Brush)View.Brush(View.Tints[z.Tint], (desktop ? .78 : .7)*opacity) : Brushes.Transparent, Child = header };
+                Background = theme.Id=="classic" ? (Brush)View.Brush(View.Tints[z.Tint], (desktop ? .78 : .7)*opacity*opacity) : Brushes.Transparent, Child = header };
             View.Docked(dock, top, Dock.Top);
             var more = View.Tool("\uE712", z.IsWidget ? "组件设置" : "分区设置", delegate { });
-            theme.StyleButton(more);
             more.Click += delegate { c.ZoneOptions(z, more); };
             View.Docked(header, more, Dock.Right);
             var fold = View.Tool(z.Fold ? "\uE70D" : "\uE70E", z.Fold ? "展开" : "折叠",
-                delegate { c.Change(delegate { z.Fold = !z.Fold; }); });
-            theme.StyleButton(fold);
+                delegate { c.ToggleFold(z); });
             View.Docked(header, fold, Dock.Right);
-            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop && !z.Locked ? "拖动标题移动位置，双击折叠" : z.Title };
+            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop ? (z.IsWidget ? "拖动标题移动或叠放，双击折叠" : "单击折叠或展开，拖动可移动分区") : z.Title };
             if (desktop)
             {
                 title.Cursor = z.Locked ? Cursors.Arrow : Cursors.SizeAll;
-                title.MouseLeftButtonDown += host.DragTitle;
+                host.BindTitle(top);
             }
             string glyph = z.IsWidget ? WidgetCatalog.Get(z.Kind).Icon : "\uE8B7";
-            var emblem=View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, theme.Accent(z)));
+            var emblem=View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, View.Colors[z.Tint]));
             emblem.Margin = new Thickness(0,0,8,0);
             string caption = z.Fold && z.City != null ? z.Title + " · " + z.City.Name : z.Title;
-            var heading=View.Text(caption, 14, theme.Ink, true);
+            if (z.StackId!=null)
+            {
+                var members=c.Model.Members(z);
+                var tag=View.Docked(title,View.Text((members.IndexOf(z)+1)+" / "+members.Count,12,View.Muted,true),Dock.Right);
+                tag.ToolTip="滚轮切换组件，按住 Shift 滚动卡片内容";
+                tag.Margin=new Thickness(5,0,4,0);
+            }
+            var heading=View.Text(caption, 14, View.Ink, true);
+            GlassSurface.Protect(heading,theme,opacity);
+            GlassSurface.Protect(emblem,theme,opacity);
+            GlassSurface.Protect((TextBlock)((StackPanel)more.Content).Children[0],theme,opacity);
+            GlassSurface.Protect((TextBlock)((StackPanel)fold.Content).Children[0],theme,opacity);
             if (!z.IsWidget)
             {
-                var count=View.Docked(title, View.Text(items.Count.ToString(), 12, theme.Muted), Dock.Right);
+                var count=View.Docked(title, View.Text(items.Count.ToString(), 12, View.Muted), Dock.Right);
                 count.Margin = new Thickness(5,0,5,0);
                 heading.HorizontalAlignment=HorizontalAlignment.Left;
-                GlassSurface.Protect(heading,theme,opacity);
                 GlassSurface.Protect(count,theme,opacity);
-                GlassSurface.Protect(emblem,theme,opacity);
-                GlassSurface.Protect((TextBlock)((StackPanel)more.Content).Children[0],theme,opacity);
-                GlassSurface.Protect((TextBlock)((StackPanel)fold.Content).Children[0],theme,opacity);
             }
             title.Children.Add(heading);
             header.Children.Add(title);
             if (z.Fold || (!z.IsWidget && items.Count == 0))
             {
                 string hint = z.Fold ? (z.IsWidget ? "已折叠" : "已折叠，仍可拖入图标") : "将图标拖到这里";
-                var empty = View.Text(hint, 13, theme.Muted);
+                var empty = View.Text(hint, 13, View.Muted);
                 GlassSurface.Protect(empty,theme,opacity);
                 empty.HorizontalAlignment = HorizontalAlignment.Center;
                 if (z.Fold && desktop) empty.Visibility = Visibility.Collapsed;
@@ -328,7 +375,7 @@ namespace LingxiDesk
             }
             if (desktop && !z.Locked && !z.Fold)
             {
-                var mark = View.Symbol("\uE784", 12, theme.Muted);
+                var mark = View.Symbol("\uE784", 12, View.Muted);
                 GlassSurface.Protect(mark,theme,opacity);
                 mark.HorizontalAlignment = HorizontalAlignment.Right; mark.VerticalAlignment = VerticalAlignment.Bottom;
                 mark.Margin = new Thickness(0,0,5,4); mark.IsHitTestVisible = false;
@@ -372,12 +419,11 @@ namespace LingxiDesk
             }
             else
             {
-                var image = View.Symbol(item.IsDirectory ? "\uE8B7" : "\uE8A5", size, theme.Accent(z));
+                var image = View.Symbol(item.IsDirectory ? "\uE8B7" : "\uE8A5", size, View.Colors[z.Tint]);
                 image.HorizontalAlignment = HorizontalAlignment.Center;
                 content.Children.Add(image);
             }
-            var label = View.Text(item.Name, 12,theme.Ink);
-            label.Tag = theme.Ink;
+            var label = View.Text(item.Name,12,View.Ink);
             label.TextAlignment = TextAlignment.Center;
             label.Margin = new Thickness(0, 5, 0, 0);
             content.Children.Add(label);
@@ -386,7 +432,8 @@ namespace LingxiDesk
             button.Content = content; button.Tag = item;
             button.BorderThickness = new Thickness(1);
             c.Track(button);
-            button.Margin = new Thickness(1); button.Width = Math.Max(73, size + 38);
+            button.Margin = new Thickness(1); button.Width = PanelLayout.CellWidth(size)-2;
+            if (z.AutoFit) button.Height=PanelLayout.CellHeight(size)-2;
             button.Padding = new Thickness(4, 7, 4, 6);
             button.ToolTip = item.Name + (String.IsNullOrEmpty(item.Path) || item.Path.StartsWith("::") ? "" : Environment.NewLine + item.Path);
             button.PreviewMouseRightButtonDown += delegate {

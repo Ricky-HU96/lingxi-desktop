@@ -18,7 +18,7 @@ if ($OutputExe -eq $AppExe -or $OutputExe -eq $Icon -or [IO.Path]::GetExtension(
     throw '安装包输出路径必须单独指定为一个可执行文件。'
 }
 $app = [Diagnostics.FileVersionInfo]::GetVersionInfo($AppExe)
-if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne '宇之语' -or $app.FileVersion -ne '0.5.0.0') {
+if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne '宇之语' -or $app.FileVersion -ne '0.5.1.0') {
     throw '主程序的产品名称、发布者或版本与安装包不一致。'
 }
 if ([IO.File]::Exists($OutputExe)) {

@@ -107,7 +107,10 @@ namespace LingxiDesk
         }
         internal void HideWidget(Zone z)
         {
-            Change(delegate { z.Archived = true; });
+            Change(delegate {
+                if (z.StackId!=null) z.Placed=false;
+                z.Archived=true;
+            });
             Home.Status("已移除「"+z.Title+"」，可在组件中心的「已移除」中恢复。");
         }
         internal void RestoreWidget(Zone z)

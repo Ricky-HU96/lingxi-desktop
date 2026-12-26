@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.5.0", 12, View.Muted);
+            var ver = View.Text("0.5.1", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -112,6 +112,11 @@ namespace LingxiDesk
 
         void Preferences(FrameworkElement origin)
         {
+            View.Popup(origin,SettingsMenu());
+        }
+
+        internal ContextMenu SettingsMenu()
+        {
             var menu = new ContextMenu();
             View.Menu(menu, "自动分类新图标", delegate { c.Change(delegate { c.Model.Auto = !c.Model.Auto; }); }, c.Model.Auto);
             menu.Items.Add(new Separator());
@@ -121,17 +126,28 @@ namespace LingxiDesk
                 int v = value;
                 View.Menu(sizes, v + " 像素", delegate { c.Change(delegate { c.Model.Size = v; }); }, v == c.Model.Size);
             }
-            var opacity = View.Menu(menu, "分区背景不透明度", null);
-            opacity.ToolTip="液态玻璃分区与组件同步调节透光底色，保留整面磨砂层";
+            bool widgets=WidgetsPage;
+            var opacity = View.Menu(menu, widgets ? "组件背景不透明度" : "分区背景不透明度", null);
             foreach (int value in new [] { 10,20,30,40,55,75,91,100 })
             {
                 int v = value;
-                View.Menu(opacity, v + "%", delegate { c.Change(delegate { c.Model.Opacity = v; }); }, v == c.Model.Opacity);
+                View.Menu(opacity, v + "%", delegate { c.Change(delegate { c.Model.SplitAppearance();
+                    if (widgets) c.Model.WidgetOpacity=v; else c.Model.Opacity=v;
+                }); }, v == c.Model.Alpha(widgets));
+            }
+            var ink=View.Menu(menu,widgets ? "低不透明度组件文字" : "低不透明度分区文字",null);
+            string setting=widgets ? c.Model.WidgetLowInk : c.Model.LowInk;
+            foreach (string label in new [] { "自动适应壁纸","浅色文字","深色文字" })
+            {
+                string mode=label=="浅色文字" ? "light" : label=="深色文字" ? "dark" : null;
+                View.Menu(ink,label,delegate { c.Change(delegate {
+                    if (widgets) c.Model.WidgetLowInk=mode; else c.Model.LowInk=mode;
+                }); },mode==setting);
             }
             View.Menu(menu, "使用说明", delegate {
-                View.Notice("双击打开图标。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，拖动标题移动，双击折叠，拖右下角调整大小。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
+                View.Notice("双击打开图标。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，分区单击标题折叠，拖动标题移动。组件拖到另一张卡片上可叠放，滚轮切换，按住 Shift 滚动内容。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
             });
-            View.Popup(origin, menu);
+            return menu;
         }
 
         // 登录变化只更新入口，各卡片自行清理会话，避免重建整页导致离线取字或搜索中断。
@@ -207,11 +223,11 @@ namespace LingxiDesk
                 commands.Children.Add(only);
             }
             if (WidgetsPage) UpdateConnection();
-            var theme = View.Button("主题", "\uE790", delegate { });
-            theme.ToolTip = "统一更改全部分区和组件的主题，清除单独主题。点「…」可为单个项目另选主题";
+            var theme = View.Button(WidgetsPage ? "组件主题" : "分区主题", "\uE790", delegate { });
+            theme.ToolTip = WidgetsPage ? "统一更改所有组件主题，保留分区主题" : "统一更改所有分区主题，保留组件主题";
             theme.Click += delegate {
                 var menu = new ContextMenu();
-                c.FillThemes(menu,null); View.Popup(theme,menu);
+                c.FillThemes(menu,null,WidgetsPage); View.Popup(theme,menu);
             };
             commands.Children.Add(theme);
             var presets = View.Button("布局模板", "\uE8A9", delegate { });

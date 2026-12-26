@@ -55,6 +55,7 @@ namespace LingxiDesk
             }
             else dest.Tasks.Add(new DeskTask { Text=value });
             dest.ContentRevision++;
+            Model.BringForward(dest);
             dest.Fold=false;
             Save(); Update();
             if (create && Home.IsVisible && Home.WidgetsPage) Home.ScrollLast();

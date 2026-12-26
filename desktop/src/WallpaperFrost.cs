@@ -45,7 +45,32 @@ namespace LingxiDesk
         static event Action Changed;
         static bool ready,pending,retry;
 
-        internal static void Attach(ZoneWindow window,Border layer)
+        // 取当前卡片覆盖区域的亮度，支持副屏负坐标。纯色桌面和不可读取的壁纸使用系统桌面色。
+        internal static double Brightness(DrawingGroup wall,Rect box)
+        {
+            double sum=0;
+            int count=0;
+            var pixel=new byte[4];
+            if (wall!=null) foreach (ImageDrawing part in wall.Children)
+            {
+                var screen=part.Rect;
+                var sample=Rect.Intersect(screen,box);
+                if (sample.IsEmpty || sample.Width<=0 || sample.Height<=0) continue;
+                var image=(BitmapSource)part.ImageSource;
+                for (int i=0;i<5;i++) for (int j=0;j<5;j++)
+                {
+                    int x=(int)((sample.X-screen.X+(i+.5)*sample.Width/5)*image.PixelWidth/screen.Width);
+                    int y=(int)((sample.Y-screen.Y+(j+.5)*sample.Height/5)*image.PixelHeight/screen.Height);
+                    image.CopyPixels(new Int32Rect(x,y,1,1),pixel,4,0);
+                    sum+=.2126*pixel[2]+.7152*pixel[1]+.0722*pixel[0];
+                    count++;
+                }
+            }
+            var color=System.Drawing.SystemColors.Desktop;
+            return count==0 ? .2126*color.R+.7152*color.G+.0722*color.B : sum/count;
+        }
+
+        internal static void Attach(ZoneWindow window,Border layer,bool paint,Action<double> contrast)
         {
             var brush=new DrawingBrush { ViewboxUnits=BrushMappingMode.Absolute, Stretch=Stretch.Fill };
             HwndSource source=null;
@@ -53,9 +78,13 @@ namespace LingxiDesk
                 Bounds rect;
                 if (source==null || source.IsDisposed || !GetWindowRect(source.Handle,out rect) ||
                     rect.Right<=rect.Left || rect.Bottom<=rect.Top) return;
-                brush.Viewbox=rect.Area;
-                brush.Drawing=cache;
-                layer.Background=cache==null ? null : brush;
+                if (paint)
+                {
+                    brush.Viewbox=rect.Area;
+                    brush.Drawing=cache;
+                    layer.Background=cache==null ? null : brush;
+                }
+                if (contrast!=null) contrast(Brightness(cache,rect.Area));
             };
             EventHandler moved=delegate { align(); };
             SizeChangedEventHandler sized=delegate { align(); };

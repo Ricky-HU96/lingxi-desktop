@@ -43,7 +43,7 @@ namespace LingxiDesk
                 desk.Accept(items,true);
                 var note=desk.Model.Widgets.Single(w=>w.Key=="n");
                 var todo=desk.Model.Widgets.Single(w=>w.Key=="t");
-                Check(desk.Model.FormatVersion==5 && desk.Model.Opacity==30 && desk.Model.Theme=="glass" &&
+                Check(desk.Model.FormatVersion==6 && desk.Model.Opacity==30 && desk.Model.Theme=="glass" &&
                     note.Text=="旧记录" && note.Theme=="linen" && todo.Text=="未提交的草稿","升级内容或主题丢失");
                 Check(desk.SavePreset("我的工作台") && !desk.SavePreset("我的工作台"),"模板命名检查失败");
                 var saved=desk.Model.Presets.Single();

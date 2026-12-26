@@ -19,7 +19,10 @@ namespace LingxiDesk
     {
         public string Key, Title, Type, Monitor;
         public int Tint;
-        public bool Fold, Locked, Placed;
+        public bool Fold, Locked, Placed, AutoFit, StackFront;
+        public string StackId;
+        internal double FitWidth, FitHeight;
+        internal bool StackHidden { get { return !String.IsNullOrEmpty(StackId) && !StackFront; } }
         public double Left, Top, Width = 336, Height = 228;
 
         public string Theme, Kind;
@@ -63,6 +66,16 @@ namespace LingxiDesk
         public int Size = 36;
         public int Opacity = 91;
         public string Theme = "mist";
+        public string WidgetTheme;
+        public int WidgetOpacity;
+        public string LowInk, WidgetLowInk;
+        internal int Alpha(bool widgets) { return widgets && WidgetOpacity>0 ? WidgetOpacity : Opacity; }
+        internal string StyleId(bool widgets) { return widgets ? WidgetTheme ?? Theme : Theme; }
+        internal void SplitAppearance()
+        {
+            if (WidgetTheme==null) WidgetTheme=Theme;
+            if (WidgetOpacity==0) WidgetOpacity=Opacity;
+        }
         public List<Zone> Zones = new List<Zone>();
         public List<Placement> Places = new List<Placement>();
         public List<Zone> Widgets = new List<Zone>();
@@ -204,6 +217,9 @@ namespace LingxiDesk
                 throw new InvalidDataException("布局内容不完整");
             Size = Math.Max(24, Math.Min(Size, 64));
             Opacity = Math.Max(10, Math.Min(Opacity, 100));
+            SplitAppearance();
+            WidgetOpacity = Math.Max(10,Math.Min(WidgetOpacity,100));
+            NormalizeStacks();
             if (Presets==null) Presets=new List<DeskPreset>();
             Presets.RemoveAll(p=>p==null || !p.Valid());
             foreach (var z in Zones.Concat(Widgets)) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
@@ -245,7 +261,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 4 && !File.Exists(file + ".v040"))
+                        if (result.FormatVersion == 5 && !File.Exists(file + ".v050"))
+                            File.Copy(path,file + ".v050",false);
+                        else if (result.FormatVersion == 4 && !File.Exists(file + ".v040"))
                             File.Copy(path,file + ".v040",false);
                         else if (result.FormatVersion == 3 && !File.Exists(file + ".v030"))
                             File.Copy(path,file + ".v030",false);
@@ -271,7 +289,7 @@ namespace LingxiDesk
         internal void Save(Layout model)
         {
             model.Validate();
-            model.FormatVersion = 5;
+            model.FormatVersion = 6;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

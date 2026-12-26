@@ -70,6 +70,10 @@ namespace LingxiDesk
             return wallpaper;
         }
 
+        // 彩色渐变约有一半覆盖率，叠加柔雾后共同决定文字所处的底色。
+        static double Haze(double opacity) { return .13+.19*opacity; }
+        internal static double Cover(double opacity) { return 1-(1-Haze(opacity))*(1-.5*opacity); }
+
         internal static void Decorate(Border frame, Grid grid, int tint, double opacity, double radius, bool interactive)
         {
             frame.CornerRadius=new CornerRadius(radius);
@@ -82,8 +86,7 @@ namespace LingxiDesk
             rim.GradientStops.Add(new GradientStop(Tone("#FFFFFF",132),1));
             rim.Freeze();
             frame.BorderBrush=rim;
-            // 低不透明度时仍要看得清深色字。柔雾随彩色透光层增强而减淡。
-            Layer(grid,View.Brush("#F0F8FF",.56-.24*opacity),null,0,inner);
+            Layer(grid,View.Brush("#F0F8FF",Haze(opacity)),null,0,inner);
             Layer(grid,Noise,null,0,inner);
 
             var shade=new RadialGradientBrush { Center=new Point(.11,1.28), GradientOrigin=new Point(.11,1.28),
@@ -130,18 +133,18 @@ namespace LingxiDesk
             shadow.Freeze();
             return shadow;
         }
-        static readonly DropShadowEffect Light = Glow(Colors.White), Dark = Glow(Color.FromRgb(4,12,24));
+        internal static readonly object ShadowKey=new object();
+        internal static readonly DropShadowEffect Light = Glow(Colors.White), Dark = Glow(Color.FromRgb(4,12,24));
 
         internal static void Protect(TextBlock text, Appearance theme, double opacity, Button tile=null)
         {
             // 统一保持字底透明。仅沿笔画添加反差阴影，不改变标签占用的空间。
             text.Background=Brushes.Transparent;
-            if (theme.Glass || opacity>=.65) return;
-            var shadow=theme.Dark ? Dark : Light;
-            if (tile==null) { text.Effect=shadow; return; }
+            if (opacity>=.65) return;
+            if (tile==null) { text.SetResourceReference(UIElement.EffectProperty,ShadowKey); return; }
             // 高亮整个图标时无需再为文字加阴影，取消选择会自动恢复。
             var style = new Style(typeof(TextBlock));
-            style.Setters.Add(new Setter(UIElement.EffectProperty,shadow));
+            style.Setters.Add(new Setter(UIElement.EffectProperty,new DynamicResourceExtension(ShadowKey)));
             var selected = new DataTrigger { Binding=new Binding { Source=tile,Path=new PropertyPath(AutomationProperties.ItemStatusProperty) },Value="已选择" };
             selected.Setters.Add(new Setter(UIElement.EffectProperty,null));
             style.Triggers.Add(selected);
