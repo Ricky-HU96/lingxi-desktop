@@ -19,7 +19,7 @@ namespace LingxiDesk
         readonly TextBlock picked = View.Text("",13,View.Blue,true);
         readonly Button move, release;
         readonly StackPanel body = new StackPanel();
-        Button multi, undo;
+        Button multi, undo, connection;
         readonly ScrollViewer scroll;
         internal bool ClosingApp, WidgetsPage;
         bool hasInbox;
@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.3.0", 12, View.Muted);
+            var ver = View.Text("0.4.0", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -67,7 +67,7 @@ namespace LingxiDesk
             SizeChanged += delegate { groups.Columns = ActualWidth >= 1330 ? 3 : ActualWidth < 720 ? 1 : 2; };
             KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) { c.ClearPicks(); e.Handled = true; }
-                if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { c.Undo(); e.Handled = true; }
+                if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && !(e.OriginalSource is TextBoxBase)) { c.Undo(); e.Handled = true; }
             };
             Closing += delegate(object s, System.ComponentModel.CancelEventArgs e) {
                 if (ClosingApp) return;
@@ -122,7 +122,7 @@ namespace LingxiDesk
                 View.Menu(sizes, v + " 像素", delegate { c.Change(delegate { c.Model.Size = v; }); }, v == c.Model.Size);
             }
             var opacity = View.Menu(menu, "分区背景不透明度", null);
-            foreach (int value in new [] { 55,75,91,100 })
+            foreach (int value in new [] { 10,20,30,40,55,75,91,100 })
             {
                 int v = value;
                 View.Menu(opacity, v + "%", delegate { c.Change(delegate { c.Model.Opacity = v; }); }, v == c.Model.Opacity);
@@ -131,6 +131,19 @@ namespace LingxiDesk
                 View.Notice("双击打开图标。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，拖动标题移动，双击折叠，拖右下角调整大小。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
             });
             View.Popup(origin, menu);
+        }
+
+        // 登录变化只更新入口，各卡片自行清理会话，避免重建整页导致离线取字或搜索中断。
+        internal void UpdateConnection()
+        {
+            int index = connection == null ? -1 : commands.Children.IndexOf(connection);
+            if (index >= 0) commands.Children.RemoveAt(index);
+            connection = View.Button(c.Lingxi.Connected ? "灵犀已连接" : "连接灵犀", "\uE71B",
+                delegate { c.ConnectLingxi(this); });
+            connection.ToolTip = c.Lingxi.Connected ? c.Lingxi.Label : "按需连接本机或远程灵犀，桌面快搜和取字可独立使用";
+            connection.Margin = new Thickness(0,0,7,5);
+            connection.Padding = new Thickness(10,8,10,8);
+            commands.Children.Insert(index >= 0 ? index : commands.Children.Count, connection);
         }
 
         internal void Refresh()
@@ -199,6 +212,7 @@ namespace LingxiDesk
                 only.IsEnabled = widgets.Count > 0;
                 commands.Children.Add(only);
             }
+            if (WidgetsPage) UpdateConnection();
             undo = View.Button("撤销", "\uE7A7", c.Undo);
             UpdateUndo();
             commands.Children.Add(undo);
@@ -217,10 +231,11 @@ namespace LingxiDesk
             body.Children.Add(groups);
             bool reveal = IsVisible && !WidgetsPage && !hasInbox;
             hasInbox = zones.Any(z => z.Type == Layout.Inbox);
+            int cardHeight = WidgetsPage ? (widgets.Any(w=>w.Smart) ? 284 : 236) : 216;
             foreach (var zone in WidgetsPage ? widgets : zones)
             {
                 var card = ZoneCard.Build(c, zone, null);
-                card.Margin = new Thickness(6); card.Height = WidgetsPage ? 236 : 216;
+                card.Margin = new Thickness(6); card.Height = cardHeight;
                 groups.Children.Add(card);
                 if (reveal && zone.Type == Layout.Inbox)
                     Dispatcher.BeginInvoke(new Action(delegate { if (card.IsVisible) card.BringIntoView(); }),
@@ -235,7 +250,7 @@ namespace LingxiDesk
             }
             UpdatePicks();
             Status(!String.IsNullOrEmpty(c.LastMessage) ? c.LastMessage : !c.Ready ? "正在准备桌面…" :
-                WidgetsPage ? "点「…」设置组件。天气按所选城市联网更新，其余组件可离线使用。" :
+                WidgetsPage ? "桌面快搜与取字可离线使用。查询资料、聊天和知识库问答需连接灵犀。" :
                 c.WidgetsOnly ? "当前仅显示组件。先收起全部组件，再启用桌面整理，即可一起显示分区和组件。" :
                 (c.Model.Auto ? "新图标自动分类" : "新图标进入未分类") + "    ·    Ctrl 点选，Shift 连选，拖动或右键移动。原文件位置保持不变。");
         }

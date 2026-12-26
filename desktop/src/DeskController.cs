@@ -17,6 +17,7 @@ namespace LingxiDesk
         internal readonly Dictionary<string, DeskItem> Items = new Dictionary<string, DeskItem>();
         internal readonly Dictionary<string, ZoneWindow> Windows = new Dictionary<string, ZoneWindow>();
         internal readonly Home Home;
+        internal readonly LingxiClient Lingxi = new LingxiClient();
         internal readonly string TestFolder;
         internal bool Active { get; private set; }
         internal bool WidgetsOnly { get; private set; }
@@ -42,6 +43,9 @@ namespace LingxiDesk
             storage = new LayoutFile(folder);
             Model = storage.Load(out LastMessage);
             Home = new Home(this);
+            Lingxi.Changed += delegate {
+                if (!disposed && Home.WidgetsPage) Home.UpdateConnection();
+            };
             Home.Refresh();
             flush.Tick += delegate {
                 flush.Stop(); Save();
@@ -180,6 +184,7 @@ namespace LingxiDesk
             foreach (var item in list) Items[item.Id] = item;
             Selected.RemoveWhere(id => !Items.ContainsKey(id));
             Model.Sync(list, false);
+            if (ItemsChanged!=null) ItemsChanged();
             Ready = true;
             if (LastMessage.StartsWith("无法读取桌面")) LastMessage = "";
             Save();
@@ -425,6 +430,7 @@ namespace LingxiDesk
         {
             if (disposed) return;
             disposed = true;
+            Lingxi.Disconnect();
             Restore();
             timer.Stop(); schedule.Stop(); flush.Stop();
             foreach (var w in watchers) w.Dispose();

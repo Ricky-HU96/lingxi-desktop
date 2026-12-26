@@ -13,7 +13,7 @@ namespace LingxiDesk
         internal static readonly Appearance[] All = {
             new Appearance("mist", "柔雾"), new Appearance("glow", "流光"),
             new Appearance("linen", "暖白"), new Appearance("night", "夜幕"),
-            new Appearance("classic", "经典分栏")
+            new Appearance("glass", "液态玻璃"), new Appearance("classic", "经典分栏")
         };
         Appearance(string id, string name) { Id = id; Name = name; }
         internal static Appearance For(Layout layout, Zone z)
@@ -22,16 +22,18 @@ namespace LingxiDesk
             return All.FirstOrDefault(p=>p.Id==key) ?? All[0];
         }
         internal bool Dark { get { return Id=="night"; } }
+        internal bool Glass { get { return Id=="glass"; } }
         internal string Ink { get { return Dark ? "#F5FAFF" : View.Ink; } }
         internal string Muted { get { return Dark ? "#D5E4F3" : View.Muted; } }
         internal string Accent(Zone z) { return Dark ? View.Tints[z.Tint] : View.Colors[z.Tint]; }
 
         internal Brush Surface(int tint, double opacity)
         {
+            if (Glass) return GlassSurface.Fill(tint,opacity);
             if (Id=="classic") return View.Brush("#FFFFFF", opacity);
             if (Id=="linen") return View.Brush("#FFF9F0",opacity);
             var gradient = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,1),
-                Opacity = Dark ? Math.Max(0.78,opacity) : opacity };
+                Opacity = opacity };
             if (Dark)
             {
                 string[] deep = { "#243F61", "#164546", "#3B3152", "#493530", "#4A2C44", "#324052" };
@@ -101,7 +103,14 @@ namespace LingxiDesk
                     dots.Children.Add(new Border { Width=12, Height=12, Margin=new Thickness(0,0,6,0),
                         Background=View.Brush(hex), CornerRadius=new CornerRadius(3) });
                 chip.Children.Add(dots);
-                swatch.Child=chip;
+                if (current.Glass)
+                {
+                    var layers = new Grid();
+                    GlassSurface.Decorate(swatch,layers,zone==null ? 0 : zone.Tint,1,8,false);
+                    layers.Children.Add(chip);
+                    swatch.Child=layers;
+                }
+                else swatch.Child=chip;
                 var row = View.Row();
                 row.Children.Add(swatch);
                 var caption = View.Text(current.Name,13);

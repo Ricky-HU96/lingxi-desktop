@@ -36,6 +36,8 @@ namespace LingxiDesk
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 Program.LoadIcon();
+                if (args.Length>1 && args[1]=="--live-lingxi") { ClientTest.Live(); app.Shutdown(); return 0; }
+                ClientTest.Run();
                 WeatherServiceTest.Run();
                 if (args.Length > 1 && args[1]=="--live-weather") WeatherServiceTest.Live();
                 BasicWidgetsTest.Run();
@@ -108,6 +110,10 @@ namespace LingxiDesk
                 }
                 PhaseTwo.Run(args[0],path,source,items);
                 PhaseThree.Run(args[0],path,source,items);
+                GlassTest.Run(args[0]);
+                OcrTest.Run(args[0]);
+                ConversationTest.Run(args[0]);
+                PhaseFour.Run(args[0],path,source,items);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;

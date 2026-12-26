@@ -34,8 +34,9 @@ namespace LingxiDesk
         public bool Paused;
         public int RefreshMinutes = 30;
         internal bool IsWidget { get { return !String.IsNullOrEmpty(Kind); } }
-        internal double MinWidth { get { return IsWidget ? 272 : 206; } }
-        internal double MinHeight { get { return IsWidget ? (Kind == "clock" ? 202 : Kind == "weather" ? 270 : 252) : 132; } }
+        internal bool Smart { get { return Kind=="chat" || Kind=="knowledge" || Kind=="search" || Kind=="ocr"; } }
+        internal double MinWidth { get { return Smart ? 328 : IsWidget ? 272 : 206; } }
+        internal double MinHeight { get { return Smart ? 290 : IsWidget ? (Kind == "clock" ? 202 : Kind == "weather" ? 270 : 252) : 132; } }
         public Zone Copy()
         {
             var zone = (Zone)MemberwiseClone();
@@ -106,6 +107,7 @@ namespace LingxiDesk
             while (Zones.Concat(Widgets).Any(w=>w.Title == title)) title = def.Name + " " + (++seq);
             var widget = new Zone { Kind = kind, Key = Guid.NewGuid().ToString("N"), Title = title,
                 Tint = def.Tint, Width = 318, Height = def.Height };
+            if (widget.Smart) widget.Width=370;
             Widgets.Add(widget);
             return widget;
         }
@@ -195,7 +197,7 @@ namespace LingxiDesk
                 Places.Select(p => p.Item).Distinct().Count() != Places.Count)
                 throw new InvalidDataException("布局内容不完整");
             Size = Math.Max(24, Math.Min(Size, 64));
-            Opacity = Math.Max(50, Math.Min(Opacity, 100));
+            Opacity = Math.Max(10, Math.Min(Opacity, 100));
             foreach (var z in Zones.Concat(Widgets)) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
             foreach (var w in Widgets)
             {
@@ -233,7 +235,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 0)
+                        if (result.FormatVersion == 3 && !File.Exists(file + ".v030"))
+                            File.Copy(path,file + ".v030",false);
+                        else if (result.FormatVersion == 0)
                         {
                             string original = file + (File.ReadAllText(path).Contains("<Widgets") ? ".v020" : ".v010");
                             if (!File.Exists(original)) File.Copy(path, original, false);
@@ -255,7 +259,7 @@ namespace LingxiDesk
         internal void Save(Layout model)
         {
             model.Validate();
-            model.FormatVersion = 3;
+            model.FormatVersion = 4;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

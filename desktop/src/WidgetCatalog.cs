@@ -14,21 +14,27 @@ namespace LingxiDesk
         {
             Kind = kind; Name = name; Icon = icon; Description = description; Tint = tint; Height = height;
         }
-        internal static readonly WidgetCatalog[] All = {
+        internal static readonly WidgetCatalog[] Basic = {
             new WidgetCatalog("weather","天气","\uE706","选城市看三日预报",0,300),
             new WidgetCatalog("clock","时钟","\uE823","切换 12 / 24 小时制",4,206),
             new WidgetCatalog("calendar","月历","\uE787","翻月与回到今天",1,294),
             new WidgetCatalog("note","便签","\uE70B","字号可调，自动保存",3,256),
             new WidgetCatalog("todo","待办清单","\uE9D5","编辑并勾选任务",2,286)
         };
+        internal static readonly WidgetCatalog[] Tools = {
+            new WidgetCatalog("search","桌面快搜","\uE721","桌面图标与灵犀资料",0,342),
+            new WidgetCatalog("ocr","拖图取字","\uE8A5","本机离线文字识别",1,315),
+            new WidgetCatalog("chat","灵犀聊天","\uE8BD","提问与连续对话",2,376),
+            new WidgetCatalog("knowledge","知识库","\uE736","指定资料库问答",3,386)
+        };
+        internal static readonly WidgetCatalog[] All = Basic.Concat(Tools).ToArray();
         internal static bool Known(string kind) { return All.Any(w=>w.Kind == kind); }
         internal static WidgetCatalog Get(string kind) { return All.First(w=>w.Kind == kind); }
 
-        internal static FrameworkElement Gallery(DeskController c)
+        static UniformGrid Buttons(DeskController c, WidgetCatalog[] definitions)
         {
-            var shell = new StackPanel { Margin = new Thickness(6,0,6,6) };
-            var gallery = new UniformGrid { Columns = All.Length, Margin = new Thickness(-5,0,-5,12) };
-            foreach (var descriptor in All)
+            var gallery = new UniformGrid { Columns = definitions.Length, Margin = new Thickness(-5,0,-5,9) };
+            foreach (var descriptor in definitions)
             {
                 var def = descriptor;
                 var button = View.Button("添加"+def.Name, null, delegate {
@@ -54,7 +60,14 @@ namespace LingxiDesk
                 button.Content = content;
                 gallery.Children.Add(button);
             }
-            shell.Children.Add(gallery);
+            return gallery;
+        }
+
+        internal static FrameworkElement Gallery(DeskController c)
+        {
+            var shell = new StackPanel { Margin = new Thickness(6,0,6,6) };
+            shell.Children.Add(Buttons(c,Tools));
+            shell.Children.Add(Buttons(c,Basic));
             var line = new DockPanel();
             var removed = c.Model.Widgets.Where(w=>w.Archived && Known(w.Kind)).ToList();
             if (removed.Count > 0)
