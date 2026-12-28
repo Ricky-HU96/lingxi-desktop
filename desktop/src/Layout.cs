@@ -120,12 +120,24 @@ namespace LingxiDesk
             }
         }
 
+        internal bool NameTaken(string title,Zone except=null)
+        {
+            return Zones.Concat(Widgets).Any(w=>w!=except && !w.Archived && w.Title==title);
+        }
+
+        internal void ForgetWidget(string key)
+        {
+            Widgets.RemoveAll(w=>w.Key==key);
+            foreach (var preset in Presets) preset.Slots.RemoveAll(s=>s.Key==key);
+            NormalizeStacks();
+        }
+
         internal Zone AddWidget(string kind)
         {
             var def = WidgetCatalog.Get(kind);
             string title = def.Name;
             int seq = 1;
-            while (Zones.Concat(Widgets).Any(w=>w.Title == title)) title = def.Name + " " + (++seq);
+            while (NameTaken(title)) title = def.Name + " " + (++seq);
             var widget = new Zone { Kind = kind, Key = Guid.NewGuid().ToString("N"), Title = title,
                 Tint = def.Tint, Width = 318, Height = def.Height };
             if (widget.Smart) widget.Width=370;
@@ -267,7 +279,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 7 && !File.Exists(file + ".v060"))
+                        if (result.FormatVersion == 8 && !File.Exists(file + ".v061"))
+                            File.Copy(path,file + ".v061",false);
+                        else if (result.FormatVersion == 7 && !File.Exists(file + ".v060"))
                             File.Copy(path,file + ".v060",false);
                         else if (result.FormatVersion == 6 && !File.Exists(file + ".v051"))
                             File.Copy(path,file + ".v051",false);
@@ -296,10 +310,10 @@ namespace LingxiDesk
             return new Layout();
         }
 
-        internal void Save(Layout model)
+        internal void Save(Layout model,bool purge=false)
         {
             model.Validate();
-            model.FormatVersion = 8;
+            model.FormatVersion = 9;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -311,7 +325,9 @@ namespace LingxiDesk
                         Format.Serialize(writer, model);
                     s.Flush(true);
                 }
-                if (File.Exists(file)) File.Replace(tmp, file, file + ".bak", true);
+                // 彻底删除后，自动恢复用的副本同样不能带回此组件。版本升级快照单独保留。
+                if (purge) File.Copy(tmp,file+".bak",true);
+                if (File.Exists(file)) File.Replace(tmp, file, purge ? null : file + ".bak", true);
                 else File.Move(tmp, file);
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }

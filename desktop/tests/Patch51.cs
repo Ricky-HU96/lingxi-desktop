@@ -165,7 +165,7 @@ namespace LingxiDesk
             clock.Left=26; clock.Top=21; clock.Width=390; clock.Height=305;
             PanelLayout.Sync(model.Widgets);
             var wheel=new MouseWheelEventArgs(Mouse.PrimaryDevice,0,-120) { RoutedEvent=Mouse.PreviewMouseWheelEvent };
-            desk.Windows[clock.Key].RaiseEvent(wheel);
+            desk.Windows[clock.Key].TitleBar.RaiseEvent(wheel);
             Check(wheel.Handled && note.StackFront && clock.StackHidden,"向下滚轮循环");
             Check(new Rect(win.Left,win.Top,win.Width,win.Height)==PlacementGrid.Resolve(clock),
                 "切换组件后未沿用叠放位置和尺寸");

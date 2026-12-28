@@ -349,7 +349,7 @@ namespace LingxiDesk
         {
             Show();
             string value = View.Input(Home, z == null ? "新建分区" : z.IsWidget ? "重命名组件" : "重命名分区", z == null ? "" : z.Title,
-                s => Model.Zones.Concat(Model.Widgets).Any(other => other != z && other.Title == s)
+                s => Model.NameTaken(s,z)
                     || (s == Layout.Inbox && (z == null || z.Type != Layout.Inbox)));
             if (value == null) return;
             Change(delegate { if (z == null) Model.Create(value); else z.Title = value; });

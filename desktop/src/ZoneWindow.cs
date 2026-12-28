@@ -114,7 +114,7 @@ namespace LingxiDesk
         }
     }
 
-    internal sealed class ZoneWindow : Window
+    internal sealed partial class ZoneWindow : Window
     {
         const int Extended = -20, Tool = 0x80;
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
@@ -152,9 +152,8 @@ namespace LingxiDesk
             KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape && !zone.IsWidget) { controller.ClearPicks(); e.Handled = true; }
             };
-            PreviewMouseWheel+=delegate(object sender,MouseWheelEventArgs args) {
-                if (!modifying && Keyboard.Modifiers==ModifierKeys.None && controller.TurnStack(zone,args.Delta))
-                    args.Handled=true;
+            PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
+                if (e.Key==Key.Escape && overview!=null) { CloseOverview(); e.Handled=true; }
             };
             Bind(z);
         }
@@ -178,7 +177,9 @@ namespace LingxiDesk
             string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Alpha(z.IsWidget),controller.Model.WidgetLowInk,z.StackId,controller.Model.Members(z).Count,
                 Appearance.For(controller.Model,z).Id, z.ContentRevision,
                 z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.FollowAgenda, z.Title);
+            if (z.StackHidden) CloseOverview();
             if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
+            CloseOverview();
             widgetStyle = style;
             zone = z; Title = "灵犀桌面 · " + z.Title;
             var old = Content as FrameworkElement;
@@ -206,6 +207,11 @@ namespace LingxiDesk
 
         internal void BindTitle(Border header)
         {
+            TitleBar=header;
+            header.PreviewMouseWheel+=delegate(object sender,MouseWheelEventArgs args) {
+                if (!modifying && Keyboard.Modifiers==ModifierKeys.None && controller.TurnStack(zone,args.Delta))
+                    args.Handled=true;
+            };
             bool pressed=false;
             Point start=new Point();
             header.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
@@ -237,8 +243,14 @@ namespace LingxiDesk
                     modifying=false;
                     if (left!=Left || top!=Top)
                     {
-                        controller.Remember(); Record();
-                        if (controller.StackAt(zone,new Rect(Left,Top,Width,Height))) controller.Update();
+                        bool full;
+                        if (controller.StackAt(zone,new Rect(Left,Top,Width,Height),out full)) controller.Update();
+                        else if (full)
+                        {
+                            Position();
+                            View.Notice("每组最多叠放 9 个组件。合并会超出上限，已回到原位。");
+                        }
+                        else { controller.Remember(); Record(); }
                     }
                 }
             };
@@ -319,9 +331,16 @@ namespace LingxiDesk
             if (z.StackId!=null)
             {
                 var members=c.Model.Members(z);
-                var tag=View.Docked(title,View.Text((members.IndexOf(z)+1)+" / "+members.Count,12,View.Muted,true),Dock.Right);
-                tag.ToolTip="滚轮切换组件，按住 Shift 滚动卡片内容";
-                tag.Margin=new Thickness(5,0,4,0);
+                var label=View.Text((members.IndexOf(z)+1)+" / "+members.Count,12,View.Muted,true);
+                GlassSurface.Protect(label,theme,opacity);
+                if (desktop)
+                {
+                    var tag=View.Docked(title,View.Button("查看叠放组件",null,host.OpenOverview,false,true),Dock.Right);
+                    tag.Content=label; tag.Padding=new Thickness(8,3,8,3); tag.Margin=new Thickness(3,0,0,0);
+                    tag.MinHeight=0; tag.Height=30;
+                    tag.ToolTip="点击查看全部组件，在标题栏滚动切换";
+                }
+                else View.Docked(title,label,Dock.Right).Margin=new Thickness(5,0,4,0);
             }
             var heading=View.Text(caption, 14, View.Ink, true);
             GlassSurface.Protect(heading,theme,opacity);

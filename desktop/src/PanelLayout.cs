@@ -46,6 +46,7 @@ namespace LingxiDesk
 
     public sealed partial class Layout
     {
+        internal const int StackLimit=9;
         internal List<Zone> Members(Zone z)
         {
             if (String.IsNullOrEmpty(z.StackId)) return new List<Zone> { z };
@@ -59,8 +60,19 @@ namespace LingxiDesk
             foreach (var g in Widgets.Where(w=>w.StackId!=null).GroupBy(w=>w.StackId))
             {
                 var front=g.FirstOrDefault(w=>w.StackFront) ?? g.First();
-                if (g.Count()==1) { front.StackId=null; front.StackFront=false; continue; }
-                foreach (var member in g) member.StackFront=member==front;
+                // 历史布局和模板可能超过上限。原位置保留当前卡片，其余按原顺序另排，不丢弃组件。
+                var members=g.OrderByDescending(w=>w==front).ToList();
+                for (int i=0;i<members.Count;i+=StackLimit)
+                {
+                    int count=Math.Min(StackLimit,members.Count-i);
+                    string id=count==1 ? null : i==0 ? g.Key : Guid.NewGuid().ToString("N");
+                    for (int j=0;j<count;j++)
+                    {
+                        var w=members[i+j];
+                        w.StackId=id; w.StackFront=id!=null && j==0;
+                        if (i>0) w.Placed=false;
+                    }
+                }
             }
             PanelLayout.Sync(Widgets);
         }
@@ -91,6 +103,13 @@ namespace LingxiDesk
 
         internal bool StackAt(Zone moving,Rect drop)
         {
+            bool full;
+            return StackAt(moving,drop,out full,false);
+        }
+
+        internal bool StackAt(Zone moving,Rect drop,out bool full,bool remember=true)
+        {
+            full=false;
             if (!moving.IsWidget || moving.Locked || moving.Archived || moving.Fold) return false;
             var others=Model.Widgets.Where(w=>w!=moving && !w.Archived && !w.StackHidden && !w.Locked && !w.Fold &&
                 WidgetCatalog.Known(w.Kind) && (moving.StackId==null || moving.StackId!=w.StackId));
@@ -108,6 +127,8 @@ namespace LingxiDesk
             if (target==null) return false;
             string id=target.StackId ?? Guid.NewGuid().ToString("N");
             var members=Model.Members(target).Concat(Model.Members(moving)).ToList();
+            if (members.Count>Layout.StackLimit) { full=true; return false; }
+            if (remember) Remember();
             foreach (var w in members) { w.StackId=id; w.StackFront=w==target; }
             PanelLayout.Sync(members);
             Model.BringForward(moving);
@@ -120,17 +141,24 @@ namespace LingxiDesk
             var group=Model.Members(z);
             if (group.Count<2) return false;
             var next=group[(group.IndexOf(z)+(delta<0 ? 1 : -1)+group.Count)%group.Count];
+            return SwitchStack(z,next);
+        }
+
+        internal bool SwitchStack(Zone z,Zone next)
+        {
+            if (z==next || z.StackId==null || z.StackHidden || !Model.Members(z).Contains(next)) return false;
             Model.BringForward(next);
             // 切换只改变窗口可见性，保留未提交的输入、滚动位置和进行中的对话。
             ZoneWindow oldWindow,newWindow;
             if (Active && Windows.TryGetValue(next.Key,out newWindow))
             {
                 // 之前在背面的组件可能尚未跟随整组移动，显示前先更新位置和尺寸。
+                if (Windows.TryGetValue(z.Key,out oldWindow)) oldWindow.CloseOverview();
                 newWindow.Position();
                 if (TestFolder==null)
                 {
                     newWindow.Show(); newWindow.SendBack();
-                    if (Windows.TryGetValue(z.Key,out oldWindow)) oldWindow.Hide();
+                    if (oldWindow!=null) oldWindow.Hide();
                 }
             }
             SaveLater();
@@ -153,7 +181,7 @@ namespace LingxiDesk
             foreach (var member in Model.Members(z))
             {
                 var dest=member;
-                View.Menu(list,dest.Title,delegate { Model.BringForward(dest); Update(); SaveLater(); },dest.StackFront);
+                View.Menu(list,dest.Title,delegate { var front=Model.Members(dest).FirstOrDefault(m=>m.StackFront); if (front!=null) SwitchStack(front,dest); },dest.StackFront);
             }
             View.Menu(menu,"移出叠放",delegate { Separate(z); }).IsEnabled=!z.Locked;
         }

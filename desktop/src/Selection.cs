@@ -140,7 +140,7 @@ namespace LingxiDesk
             View.Menu(parent, "未分类",delegate { MoveItems(ids,null,null); });
             View.Menu(parent, "移至新分区…", delegate {
                 Show();
-                string title = View.Input(Home, "新建分区并移动", "", s=>s==Layout.Inbox || Model.Zones.Concat(Model.Widgets).Any(z=>z.Title==s));
+                string title = View.Input(Home, "新建分区并移动", "", s=>s==Layout.Inbox || Model.NameTaken(s));
                 if (title == null) return;
                 Change(delegate {
                     var target = Model.Create(title);

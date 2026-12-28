@@ -83,7 +83,22 @@ namespace LingxiDesk
                     {
                         var widget = item;
                         string place = widget.City == null ? "" : " · " + widget.City.Name;
-                        View.Menu(menu, "恢复「"+widget.Title+place+"」",delegate { c.RestoreWidget(widget); });
+                        string hint=widget.Kind=="note" ? widget.Text :
+                            widget.Kind=="todo" && widget.Tasks.Count>0 ? widget.Tasks[0].Text :
+                            widget.Kind=="parcel" ? widget.Parcels.Count+" 条运单" : "";
+                        if (!String.IsNullOrWhiteSpace(hint))
+                        {
+                            hint=hint.Trim().Replace("\r"," ").Replace("\n"," ");
+                            place+=" · "+(hint.Length>16 ? hint.Substring(0,16)+"…" : hint);
+                        }
+                        string name=widget.Title+place+"  #"+(removed.IndexOf(widget)+1);
+                        var parent=View.Menu(menu,name,null);
+                        View.Menu(parent,"恢复",delegate { c.RestoreWidget(widget); });
+                        View.Menu(parent,"彻底删除…",delegate {
+                            if (MessageBox.Show(c.Home,"彻底删除「"+name+"」及其保存在本机的组件内容？\n\n删除后无法撤销。升级前的历史备份会保留。",
+                                "彻底删除组件",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)
+                                c.PurgeWidget(widget);
+                        }).Foreground=View.Brush("#BC2537");
                     }
                     View.Popup(show,menu);
                 };
@@ -118,7 +133,26 @@ namespace LingxiDesk
         }
         internal void RestoreWidget(Zone z)
         {
-            Change(delegate { z.Archived = false; z.Fold = false; });
+            if (!z.Archived || !Model.Widgets.Contains(z)) return;
+            Change(delegate {
+                string name=z.Title;
+                int n=1;
+                while (Model.NameTaken(z.Title,z)) z.Title=name+" "+(++n);
+                z.Archived=false; z.Fold=false;
+            });
+        }
+
+        internal void PurgeWidget(Zone z)
+        {
+            if (!z.Archived || !Model.Widgets.Contains(z)) return;
+            var clean=Model.Copy();
+            clean.ForgetWidget(z.Key);
+            try { storage.Save(clean,true); }
+            catch (Exception ex) { Home.Status("删除失败，已保留组件。"+ex.Message); return; }
+            Model.ForgetWidget(z.Key);
+            foreach (var state in history) state.ForgetWidget(z.Key);
+            Update();
+            Home.Status("已彻底删除「"+z.Title+"」。");
         }
     }
 }
