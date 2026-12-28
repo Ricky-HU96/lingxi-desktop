@@ -39,7 +39,7 @@ namespace LingxiDesk
         public bool Paused;
         public int RefreshMinutes = 30;
         internal bool IsWidget { get { return !String.IsNullOrEmpty(Kind); } }
-        internal bool Smart { get { return Kind=="chat" || Kind=="knowledge" || Kind=="search" || Kind=="ocr" || Kind=="parcel"; } }
+        internal bool Smart { get { return Kind=="chat" || Kind=="knowledge" || Kind=="search" || Kind=="ocr" || Kind=="parcel" || Kind=="progress" || Kind=="photos"; } }
         internal double MinWidth { get { return Smart ? 328 : IsWidget ? 272 : 206; } }
         internal double MinHeight { get { return Smart ? 290 : IsWidget ? (Kind == "clock" ? 202 : Kind == "weather" ? 270 : 252) : 132; } }
         public Zone Copy()
@@ -88,6 +88,7 @@ namespace LingxiDesk
             Layout c = (Layout)MemberwiseClone();
             c.Zones = Zones.Select(z => z.Copy()).ToList();
             c.Places = Places.Select(p => p.Copy()).ToList();
+            c.Rules = Rules.Select(r=>r.Copy()).ToList();
             c.Widgets = Widgets.Select(z => z.Copy()).ToList();
             c.Presets = Presets.Select(p => p.Copy()).ToList();
             return c;
@@ -170,7 +171,7 @@ namespace LingxiDesk
                 Placement p;
                 bool exists = old.TryGetValue(item.Id, out p);
                 if (exists && Find(p.Target) != null && (!classify || p.Pinned)) continue;
-                var target = Category(Auto || classify ? item.Category : Inbox);
+                var target = Auto || classify ? Match(item) ?? Category(item.Category) : Category(Inbox);
                 if (!exists) { p = new Placement { Item = item.Id }; Places.Add(p); old[item.Id] = p; }
                 if (p.Target != target.Key) { p.Target = target.Key; changed = true; }
             }
@@ -202,6 +203,7 @@ namespace LingxiDesk
             if (zone.Type == Inbox || !Zones.Contains(zone)) return;
             var batch = Places.Where(p=>p.Target == zone.Key).Select(p=>p.Item).ToList();
             if (batch.Count != 0) MoveMany(batch, Category(Inbox).Key, null);
+            Rules.RemoveAll(rule=>rule.Target==zone.Key);
             Zones.Remove(zone);
         }
 
@@ -220,6 +222,8 @@ namespace LingxiDesk
             SplitAppearance();
             WidgetOpacity = Math.Max(10,Math.Min(WidgetOpacity,100));
             NormalizeStacks();
+            if (Rules==null) Rules=new List<SortRule>();
+            Rules.RemoveAll(r=>r==null || !r.Valid(this));
             if (Presets==null) Presets=new List<DeskPreset>();
             Presets.RemoveAll(p=>p==null || !p.Valid());
             foreach (var z in Zones.Concat(Widgets)) z.Tint = Math.Max(0, Math.Min(5, z.Tint));
@@ -261,7 +265,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 5 && !File.Exists(file + ".v050"))
+                        if (result.FormatVersion == 6 && !File.Exists(file + ".v051"))
+                            File.Copy(path,file + ".v051",false);
+                        else if (result.FormatVersion == 5 && !File.Exists(file + ".v050"))
                             File.Copy(path,file + ".v050",false);
                         else if (result.FormatVersion == 4 && !File.Exists(file + ".v040"))
                             File.Copy(path,file + ".v040",false);
@@ -289,7 +295,7 @@ namespace LingxiDesk
         internal void Save(Layout model)
         {
             model.Validate();
-            model.FormatVersion = 6;
+            model.FormatVersion = 7;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

@@ -153,10 +153,17 @@ namespace LingxiDesk
 
         internal Task<Json> GetAsync(string path,CancellationToken token) { return Query(path,null,null,token); }
         internal Task<Json> PostAsync(string path,object data,CancellationToken token) { return Query(path,data,null,token); }
+
+        internal async Task<byte[]> PhotoAsync(int id,CancellationToken token)
+        {
+            if (id<=0) throw new ArgumentOutOfRangeException("id");
+            var result=await Query("/api/preview/"+id+"/image?w=1024",null,null,token,true);
+            return (byte[])result["jpeg"];
+        }
         internal Task StreamAsync(string path,object data,Action<Json> onEvent,CancellationToken token)
         { return Query(path,data,onEvent,token); }
 
-        async Task<Json> Query(string path,object data,Action<Json> onEvent,CancellationToken token)
+        async Task<Json> Query(string path,object data,Action<Json> onEvent,CancellationToken token,bool photo=false)
         {
             var link=current;
             if (link==null) throw new InvalidOperationException("请先连接灵犀。");
@@ -164,7 +171,7 @@ namespace LingxiDesk
             {
                 if (link.UserId!=null) await CheckUser(link,token);
                 if (current!=link) throw new OperationCanceledException();
-                var result=await Request(link,path,data,onEvent,token,onEvent==null ? 145 : 240);
+                var result=await Request(link,path,data,onEvent,token,photo ? 35 : onEvent==null ? 145 : 240,photo);
                 if (current!=link) throw new OperationCanceledException();
                 return result;
             }
@@ -176,7 +183,7 @@ namespace LingxiDesk
         }
 
         static async Task<Json> Request(Session link,string path,object data,Action<Json> onEvent,
-            CancellationToken token,int seconds)
+            CancellationToken token,int seconds,bool photo=false)
         {
             Uri actual;
             if ((!path.StartsWith("/api/",StringComparison.Ordinal) && path!="/health") ||
@@ -208,6 +215,15 @@ namespace LingxiDesk
                         if (response.StatusCode==HttpStatusCode.ServiceUnavailable) throw new InvalidOperationException("模型尚未就绪，请稍后再试。");
                         if ((int)response.StatusCode==429) throw new InvalidOperationException("请求过于频繁，请稍后再试。");
                         if (!response.IsSuccessStatusCode) throw new InvalidOperationException("灵犀请求未完成（"+(int)response.StatusCode+"），请检查连接或服务配置。");
+                        if (photo)
+                        {
+                            var type=response.Content.Headers.ContentType;
+                            if (type==null || type.MediaType!="image/jpeg")
+                                throw new InvalidOperationException("服务没有返回图片预览。");
+                            var bytes=await response.Content.ReadAsByteArrayAsync();
+                            cancel.Token.ThrowIfCancellationRequested();
+                            return new Json { { "jpeg",bytes } };
+                        }
                         if (onEvent==null)
                         {
                             var raw=await response.Content.ReadAsStringAsync();

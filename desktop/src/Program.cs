@@ -8,8 +8,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyTitle("灵犀桌面整理")]
 [assembly: AssemblyProduct("灵犀桌面整理")]
 [assembly: AssemblyCompany("宇之语")]
-[assembly: AssemblyVersion("0.5.1.0")]
-[assembly: AssemblyFileVersion("0.5.1.0")]
+[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: AssemblyFileVersion("0.6.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LingxiDesk

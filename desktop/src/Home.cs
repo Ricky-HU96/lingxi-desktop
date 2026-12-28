@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.5.1", 12, View.Muted);
+            var ver = View.Text("0.6.0", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -200,10 +200,11 @@ namespace LingxiDesk
             {
                 var classify = View.Button("一键分类", "\uE945", delegate {
                     c.Change(delegate { c.Model.Sync(c.Items.Values.ToList(), true); c.ClearPicks(); });
-                    Status("已按类型整理，手动分组已保留。");
+                    Status("已按规则和类型整理，手动分组已保留。");
                 });
                 classify.IsEnabled = c.Ready;
                 commands.Children.Add(classify);
+                commands.Children.Add(View.Button("分类规则","\uE71C",c.EditRules));
                 commands.Children.Add(View.Button("新建分区", "\uE8F4", delegate {
                     int prior = c.Model.Zones.Count; c.EditZone(null);
                     if (c.Model.Zones.Count > prior) ScrollLast();
@@ -271,7 +272,7 @@ namespace LingxiDesk
             }
             UpdatePicks();
             Status(!String.IsNullOrEmpty(c.LastMessage) ? c.LastMessage : !c.Ready ? "正在准备桌面…" :
-                WidgetsPage ? "桌面快搜与取字可离线使用。查询资料、聊天和知识库问答需连接灵犀。" :
+                WidgetsPage ? "桌面快搜与取字可离线使用。查资料、聊天、知识库、建库进度与找图需连接灵犀。" :
                 c.WidgetsOnly ? "当前仅显示组件。先收起全部组件，再启用桌面整理，即可一起显示分区和组件。" :
                 (c.Model.Auto ? "新图标自动分类" : "新图标进入未分类") + "    ·    Ctrl 点选，Shift 连选，拖动或右键移动。原文件位置保持不变。");
         }

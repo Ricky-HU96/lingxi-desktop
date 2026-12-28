@@ -17,7 +17,7 @@ namespace LingxiDesk
         internal readonly Dictionary<string, DeskItem> Items = new Dictionary<string, DeskItem>();
         internal readonly Dictionary<string, ZoneWindow> Windows = new Dictionary<string, ZoneWindow>();
         internal readonly Home Home;
-        internal readonly LingxiClient Lingxi = new LingxiClient();
+        internal readonly LingxiClient Lingxi;
         internal readonly string TestFolder;
         internal bool Active { get; private set; }
         internal bool WidgetsOnly { get; private set; }
@@ -37,8 +37,9 @@ namespace LingxiDesk
         int ticks;
         string screens;
 
-        internal DeskController(string folder, string test)
+        internal DeskController(string folder, string test,LingxiClient client=null)
         {
+            Lingxi=client ?? new LingxiClient();
             TestFolder = test;
             storage = new LayoutFile(folder);
             Model = storage.Load(out LastMessage);
@@ -397,7 +398,8 @@ namespace LingxiDesk
             }
             if (!z.IsWidget && z.Type != Layout.Inbox)
                 View.Menu(menu, "移除分区", delegate {
-                    if (MessageBox.Show("移除「" + z.Title + "」？其中的图标将回到「未分类」，原文件保持不变。",
+                    string rules=Model.Rules.Any(r=>r.Target==z.Key) ? "指向本区的分类规则也将移除。" : "";
+                    if (MessageBox.Show("移除「" + z.Title + "」？其中的图标将回到「未分类」，原文件保持不变。"+rules,
                         "移除分区", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                         Change(delegate { Model.Remove(z); ClearPicks(); });
                 });

@@ -28,13 +28,17 @@ namespace LingxiDesk
             new WidgetCatalog("knowledge","知识库","\uE736","指定资料库问答",3,386),
             new WidgetCatalog("parcel","快递查询","\uE7B8","查物流与取件待办",3,340)
         };
-        internal static readonly WidgetCatalog[] All = Basic.Concat(Tools).ToArray();
+        internal static readonly WidgetCatalog[] Library = {
+            new WidgetCatalog("progress","建库进度","\uE9D9","查看主库与分库任务",1,355),
+            new WidgetCatalog("photos","图片与人物","\uEB9F","按关键词或人物找图",2,392)
+        };
+        internal static readonly WidgetCatalog[] All = Basic.Concat(Tools).Concat(Library).ToArray();
         internal static bool Known(string kind) { return All.Any(w=>w.Kind == kind); }
         internal static WidgetCatalog Get(string kind) { return All.First(w=>w.Kind == kind); }
 
         static UniformGrid Buttons(DeskController c, WidgetCatalog[] definitions)
         {
-            var gallery = new UniformGrid { Columns = definitions.Length, Margin = new Thickness(-5,0,-5,9) };
+            var gallery = new UniformGrid { Columns = 4, Margin = new Thickness(-5,0,-5,5) };
             foreach (var descriptor in definitions)
             {
                 var def = descriptor;
@@ -42,8 +46,8 @@ namespace LingxiDesk
                     if (def.Kind == "weather") c.ChooseCity(null,c.Home);
                     else c.AddWidget(def.Kind);
                 });
-                button.Margin = new Thickness(5,0,5,0);
-                button.Padding = new Thickness(5,11,5,11);
+                button.Margin = new Thickness(5,0,5,7);
+                button.Padding = new Thickness(5,7,5,7);
                 var content = new StackPanel();
                 var row = View.Row();
                 row.HorizontalAlignment = HorizontalAlignment.Center;
@@ -67,8 +71,7 @@ namespace LingxiDesk
         internal static FrameworkElement Gallery(DeskController c)
         {
             var shell = new StackPanel { Margin = new Thickness(6,0,6,6) };
-            shell.Children.Add(Buttons(c,Tools));
-            shell.Children.Add(Buttons(c,Basic));
+            shell.Children.Add(Buttons(c,Tools.Concat(Library).Concat(Basic).ToArray()));
             var line = new DockPanel();
             var removed = c.Model.Widgets.Where(w=>w.Archived && Known(w.Kind)).ToList();
             if (removed.Count > 0)

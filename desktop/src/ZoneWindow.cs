@@ -348,6 +348,7 @@ namespace LingxiDesk
             }
             else if (z.Kind=="weather") dock.Children.Add(WeatherCard.Build(c,z,!desktop));
             else if (z.Kind=="search") dock.Children.Add(SearchCard.Build(c,z,!desktop));
+            else if (z.Kind=="progress" || z.Kind=="photos") dock.Children.Add(LibraryCard.Build(c,z,!desktop));
             else if (z.Kind=="parcel") dock.Children.Add(ParcelCard.Build(c,z,!desktop,
                 delegate(string text) { c.ShareText(more,text,true); }));
             else if (z.Kind=="ocr") dock.Children.Add(OcrCard.Build(c,z,!desktop));
