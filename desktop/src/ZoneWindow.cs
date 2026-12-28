@@ -177,7 +177,7 @@ namespace LingxiDesk
             // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
             string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Alpha(z.IsWidget),controller.Model.WidgetLowInk,z.StackId,controller.Model.Members(z).Count,
                 Appearance.For(controller.Model,z).Id, z.ContentRevision,
-                z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.Title);
+                z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.FollowAgenda, z.Title);
             if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
             widgetStyle = style;
             zone = z; Title = "灵犀桌面 · " + z.Title;

@@ -40,6 +40,7 @@ namespace LingxiDesk
                 }
                 View.Menu(frequency,"暂停自动更新",delegate { Change(delegate { z.Paused = true; }); },z.Paused);
             }
+            else if (z.Kind == "calendar") CalendarSettings(menu,z,owner);
             else if (z.Kind == "clock")
             {
                 View.Menu(menu,"使用 12 小时制",delegate { Change(delegate { z.Clock12 = !z.Clock12; }); },z.Clock12);

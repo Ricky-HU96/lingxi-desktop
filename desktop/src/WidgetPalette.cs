@@ -21,6 +21,8 @@ namespace LingxiDesk
             TextColor(View.Muted,"#D5E4F3","#243D54");
             TextColor(View.Blue,"#ADE0FF","#074778");
             TextColor("#9C5217","#FFD29A","#753506");
+            TextColor("#BC2537","#FF989F","#A9132A");
+            TextColor("#AB4805","#FFB563","#953D00");
             string[] bright={"#9FD5FF","#87E5D2","#E3C2FF","#FFCB9F","#FFB8D9","#C5DDF4"};
             string[] deep={"#074778","#084F48","#532879","#793B1C","#792741","#283F55"};
             for (int i=0;i<View.Colors.Length;i++) TextColor(View.Colors[i],bright[i],deep[i]);

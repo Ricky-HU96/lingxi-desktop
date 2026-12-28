@@ -24,7 +24,7 @@ namespace LingxiDesk
             switch (z.Kind)
             {
                 case "clock": return Clock(z);
-                case "calendar": return Calendar(z, preview);
+                case "calendar": return new AgendaCard(z,preview).Root;
                 case "note": return Note(z, persist, preview);
                 case "todo": return Todo(z, persist, preview);
                 default: return View.Text("暂不支持此组件", 13, View.Muted);
@@ -111,71 +111,6 @@ namespace LingxiDesk
         {
             // 与表头一致，星期一为第零列。
             return ((int)new DateTime(month.Year, month.Month, 1).DayOfWeek + 6) % 7;
-        }
-
-        static FrameworkElement Calendar(Zone z, bool preview)
-        {
-            string color = View.Colors[z.Tint];
-            var root = new DockPanel { Margin = new Thickness(11, 5, 11, 9) };
-            var nav = View.Docked(root, new DockPanel { Height = preview ? 23 : 29 }, Dock.Top);
-            var title = View.Text("", 14, View.Ink, true);
-            title.Margin = new Thickness(5, 0, 0, 0);
-            var days = new UniformGrid { Columns = 7, Rows = 7 };
-            DateTime today = DateTime.Today;
-            DateTime month = new DateTime(today.Year, today.Month, 1);
-            Button back = null, next = null;
-            Action draw = delegate
-            {
-                title.Text = month.ToString("yyyy年M月", Chinese);
-                if (!preview)
-                {
-                    back.IsEnabled = month > DateTime.MinValue;
-                    next.IsEnabled = month.Year < 9999 || month.Month < 12;
-                }
-                days.Children.Clear();
-                int first = FirstWeekday(month);
-                int count = DateTime.DaysInMonth(month.Year, month.Month);
-                for (int i = 0; i < 49; i++)
-                {
-                    bool heading = i < 7;
-                    int day = i - 7 - first + 1;
-                    bool inside = day >= 1 && day <= count;
-                    bool selected = inside && day == today.Day && month.Month == today.Month && month.Year == today.Year;
-                    string text = heading ? "一二三四五六日"[i].ToString() : inside ? day.ToString() : "";
-                    string ink = selected ? "#FFFFFF" : i % 7 >= 5 ? color : heading ? View.Muted : View.Ink;
-                    var label = View.Text(text, preview ? 11 : 12, ink, selected || heading);
-                    label.HorizontalAlignment = HorizontalAlignment.Center;
-                    days.Children.Add(new Border { Child = label, MaxWidth = 30, MaxHeight = 26,
-                        Background = selected ? View.Brush(color) : null, CornerRadius = new CornerRadius(8) });
-                }
-            };
-            if (!preview)
-            {
-                next = View.Tool("\uE76C", "下个月", delegate { month = month.AddMonths(1); draw(); });
-                back = View.Tool("\uE76B", "上个月", delegate { month = month.AddMonths(-1); draw(); });
-                var reset = View.Button("今天", null, delegate
-                {
-                    today = DateTime.Today;
-                    month = new DateTime(today.Year, today.Month, 1);
-                    draw();
-                }, false, true);
-                reset.Padding = new Thickness(6, 1, 6, 1); reset.MinHeight = 0; reset.Margin = new Thickness(0);
-                View.Docked(nav, next, Dock.Right);
-                View.Docked(nav, reset, Dock.Right);
-                View.Docked(nav, back, Dock.Right);
-            }
-            nav.Children.Add(title);
-            root.Children.Add(days);
-            draw();
-            WhileVisible(root, 30, delegate
-            {
-                var now = DateTime.Today;
-                if (today == now) return;
-                if (month.Year == today.Year && month.Month == today.Month) month = new DateTime(now.Year, now.Month, 1);
-                today = now;
-                draw();
-            });
-            return root;
         }
 
         // 用独立文字作空白提示，避免将提示内容写进便签或待办。

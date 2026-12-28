@@ -17,7 +17,7 @@ namespace LingxiDesk
         internal static readonly WidgetCatalog[] Basic = {
             new WidgetCatalog("weather","天气","\uE706","选城市看三日预报",0,300),
             new WidgetCatalog("clock","时钟","\uE823","切换 12 / 24 小时制",4,206),
-            new WidgetCatalog("calendar","月历","\uE787","翻月与回到今天",1,294),
+            new WidgetCatalog("calendar","月历","\uE787","农历、日程与系统日历",1,476),
             new WidgetCatalog("note","便签","\uE70B","字号可调，自动保存",3,256),
             new WidgetCatalog("todo","待办清单","\uE9D5","编辑并勾选任务",2,286)
         };

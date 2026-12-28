@@ -32,6 +32,7 @@ namespace LingxiDesk
         public List<ParcelItem> Parcels = new List<ParcelItem>();
         internal int ContentRevision;
         public bool Clock12, ClockSeconds, NoSecondHand, HideDone;
+        public bool FollowAgenda;
         public int NoteSize = 14;
         public WeatherCity City;
         public WeatherReport Forecast;
@@ -128,6 +129,7 @@ namespace LingxiDesk
             var widget = new Zone { Kind = kind, Key = Guid.NewGuid().ToString("N"), Title = title,
                 Tint = def.Tint, Width = 318, Height = def.Height };
             if (widget.Smart) widget.Width=370;
+            if (kind=="calendar") widget.Width=366;
             Widgets.Add(widget);
             return widget;
         }
@@ -265,7 +267,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 6 && !File.Exists(file + ".v051"))
+                        if (result.FormatVersion == 7 && !File.Exists(file + ".v060"))
+                            File.Copy(path,file + ".v060",false);
+                        else if (result.FormatVersion == 6 && !File.Exists(file + ".v051"))
                             File.Copy(path,file + ".v051",false);
                         else if (result.FormatVersion == 5 && !File.Exists(file + ".v050"))
                             File.Copy(path,file + ".v050",false);
@@ -295,7 +299,7 @@ namespace LingxiDesk
         internal void Save(Layout model)
         {
             model.Validate();
-            model.FormatVersion = 7;
+            model.FormatVersion = 8;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
