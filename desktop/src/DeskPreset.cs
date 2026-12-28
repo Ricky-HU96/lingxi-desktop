@@ -13,7 +13,8 @@ namespace LingxiDesk
         public double Left, Top, Width, Height;
         public int Tint;
         public bool Fold, AutoFit, StackFront;
-        public string StackId;
+        public string StackId, DrawerId, InkOverride;
+        public int DrawerOrder, Columns, OpacityOverride;
         internal PanelSlot Copy() { return (PanelSlot)MemberwiseClone(); }
         internal bool Valid()
         {
@@ -51,7 +52,8 @@ namespace LingxiDesk
             foreach (var z in plan)
                 preset.Slots.Add(new PanelSlot { Key=z.Key, Monitor=z.Monitor, Theme=z.Theme, Left=z.Left, Top=z.Top,
                     Width=z.Width, Height=z.Height, Tint=z.Tint, Fold=z.Fold,AutoFit=z.AutoFit,
-                    StackId=z.StackId,StackFront=z.StackFront });
+                    DrawerId=z.DrawerId,DrawerOrder=z.DrawerOrder,Columns=z.Columns,OpacityOverride=z.OpacityOverride,
+                    InkOverride=z.InkOverride,StackId=z.StackId,StackFront=z.StackFront });
             return preset;
         }
         internal void Restore(Layout layout,List<Zone> visible)
@@ -64,9 +66,9 @@ namespace LingxiDesk
             {
                 PanelSlot s;
                 if (!target.TryGetValue(z.Key,out s)) continue;
-                z.Theme=s.Theme; z.Tint=s.Tint;
+                z.Theme=s.Theme; z.Tint=s.Tint; z.OpacityOverride=s.OpacityOverride; z.InkOverride=s.InkOverride;
                 if (z.Locked) continue;
-                z.Fold=s.Fold; z.AutoFit=s.AutoFit;
+                z.Fold=s.Fold; z.AutoFit=s.AutoFit; z.Columns=s.Columns; z.DrawerId=s.DrawerId; z.DrawerOrder=s.DrawerOrder;
                 z.StackId=s.StackId; z.StackFront=s.StackFront;
                 z.Monitor=s.Monitor;
                 z.Left=s.Left; z.Top=s.Top; z.Width=s.Width; z.Height=s.Height; z.Placed=true;

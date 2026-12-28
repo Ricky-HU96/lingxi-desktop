@@ -38,6 +38,14 @@ namespace LingxiDesk
                 Program.LoadIcon();
                 if (args.Length>1 && args[1]=="--live-lingxi") { ClientTest.Live(); app.Shutdown(); return 0; }
                 if (args.Length>1 && args[1]=="--public-agenda") { AgendaTest.Public(); app.Shutdown(); return 0; }
+                if (args.Length>1 && args[1]=="--shell-menu")
+                {
+                    var temp=Path.Combine(args[0],"隔离测试",Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(Path.Combine(temp,"示例文件夹"));
+                    File.WriteAllText(Path.Combine(temp,"临时.txt"),"临时");
+                    Patch63.Shell(DeskItems.Read(temp));
+                    app.Shutdown(); return 0;
+                }
                 ClientTest.Run();
                 WeatherServiceTest.Run();
                 if (args.Length > 1 && args[1]=="--live-weather") WeatherServiceTest.Live();
@@ -121,6 +129,7 @@ namespace LingxiDesk
                 PhaseSix.Run(args[0],path,source,items);
                 AgendaTest.Run(args[0],path,source,items);
                 Patch62.Run(args[0],path,source);
+                Patch63.Run(args[0],path,source,items);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;

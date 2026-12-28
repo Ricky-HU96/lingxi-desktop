@@ -20,7 +20,8 @@ namespace LingxiDesk
         public string Key, Title, Type, Monitor;
         public int Tint;
         public bool Fold, Locked, Placed, AutoFit, StackFront;
-        public string StackId;
+        public string StackId, DrawerId, InkOverride;
+        public int DrawerOrder, Columns, OpacityOverride;
         internal double FitWidth, FitHeight;
         internal bool StackHidden { get { return !String.IsNullOrEmpty(StackId) && !StackFront; } }
         public double Left, Top, Width = 336, Height = 228;
@@ -64,6 +65,9 @@ namespace LingxiDesk
     {
         public int FormatVersion;
         public bool Auto = true;
+        public bool AlignPanels;
+        internal int Alpha(Zone z) { return z.OpacityOverride>0 ? z.OpacityOverride : Alpha(z.IsWidget); }
+        internal string Ink(Zone z) { return z.InkOverride ?? (z.IsWidget ? WidgetLowInk : LowInk); }
         public int Size = 36;
         public int Opacity = 91;
         public string Theme = "mist";
@@ -236,6 +240,13 @@ namespace LingxiDesk
             SplitAppearance();
             WidgetOpacity = Math.Max(10,Math.Min(WidgetOpacity,100));
             NormalizeStacks();
+            foreach (var panel in Zones.Concat(Widgets))
+            {
+                if (panel.OpacityOverride<10 || panel.OpacityOverride>100) panel.OpacityOverride=0;
+                if (panel.InkOverride!="auto" && panel.InkOverride!="dark" && panel.InkOverride!="light") panel.InkOverride=null;
+                panel.Columns=Math.Max(0,Math.Min(40,panel.Columns));
+            }
+            NormalizeDrawers();
             if (Rules==null) Rules=new List<SortRule>();
             Rules.RemoveAll(r=>r==null || !r.Valid(this));
             if (Presets==null) Presets=new List<DeskPreset>();
@@ -279,7 +290,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 8 && !File.Exists(file + ".v061"))
+                        if (result.FormatVersion == 9 && !File.Exists(file + ".v062"))
+                            File.Copy(path,file + ".v062",false);
+                        else if (result.FormatVersion == 8 && !File.Exists(file + ".v061"))
                             File.Copy(path,file + ".v061",false);
                         else if (result.FormatVersion == 7 && !File.Exists(file + ".v060"))
                             File.Copy(path,file + ".v060",false);
@@ -313,7 +326,7 @@ namespace LingxiDesk
         internal void Save(Layout model,bool purge=false)
         {
             model.Validate();
-            model.FormatVersion = 9;
+            model.FormatVersion = 10;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

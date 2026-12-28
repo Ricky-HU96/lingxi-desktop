@@ -49,12 +49,19 @@ namespace LingxiDesk
         {
             // 每个屏幕单独记住偏移量，拔掉副屏时只临时回到可见区域。
             var all=panels;
-            panels=all.Where(z=>!z.StackHidden).ToList();
+            var drawers=all.Where(z=>z.DrawerId!=null).GroupBy(z=>z.DrawerId)
+                .Select(g=>g.OrderBy(p=>p.DrawerOrder).ToList()).ToDictionary(g=>g[0]);
+            panels=all.Where(z=>!z.StackHidden && (z.DrawerId==null || drawers.ContainsKey(z))).ToList();
+            Func<Zone,Rect> footprint=delegate(Zone z) {
+                var rect=Resolve(z);
+                if (drawers.ContainsKey(z)) rect.Height=DrawerLayout.Span(drawers[z]);
+                return rect;
+            };
             if (reset) foreach (var z in panels) if (!z.Locked) z.Placed = false;
             var primary = Screen.PrimaryScreen;
             // 未分类隐藏期间，旧位置可能已被别的组件占用。仅在明显遮挡时重新寻找空位。
             Zone relocate = null;
-            if (appearing != null && appearing.Placed && !appearing.Locked && appearing.Monitor == primary.DeviceName)
+            if (appearing != null && appearing.DrawerId==null && appearing.Placed && !appearing.Locked && appearing.Monitor == primary.DeviceName)
             {
                 var box = Resolve(appearing);
                 foreach (var other in panels.Where(z=>z != appearing && z.Placed))
@@ -64,7 +71,7 @@ namespace LingxiDesk
                     { relocate = appearing; break; }
                 }
             }
-            var used = panels.Where(z => z.Placed && z!=relocate).Select(Resolve).ToList();
+            var used = panels.Where(z => z.Placed && z!=relocate).Select(footprint).ToList();
             var a = Area(primary);
             const double gap = 14;
             int columns = Math.Max(1, (int)((a.Width - gap) / 337));
@@ -81,7 +88,7 @@ namespace LingxiDesk
             {
                 z.Monitor = primary.DeviceName;
                 if (!z.IsWidget && !z.AutoFit && z!=relocate) { z.Width = width; z.Height = height; }
-                double w = Resolve(z).Width, h = Resolve(z).Height;
+                double w = footprint(z).Width, h = footprint(z).Height;
                 // 借用相邻窗口的边缘定位，组件优先靠右，图标分区优先靠左。
                 var xs = new List<double> { gap, a.Width - w - gap };
                 var ys = new List<double> { gap, a.Height - h - gap };
@@ -108,8 +115,9 @@ namespace LingxiDesk
                     z.Left = Math.Max(0, a.Width-w-gap-19*(used.Count%6));
                     z.Top = Math.Max(0, Math.Min(a.Height-h, gap + 36*(used.Count%8)));
                 }
-                used.Add(Resolve(z)); z.Placed = true;
+                used.Add(footprint(z)); z.Placed = true;
             }
+            foreach (var pair in drawers) DrawerLayout.Place(pair.Value,pair.Key);
             PanelLayout.Sync(all);
         }
     }
@@ -174,7 +182,7 @@ namespace LingxiDesk
         public void Bind(Zone z)
         {
             // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
-            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Alpha(z.IsWidget),controller.Model.WidgetLowInk,z.StackId,controller.Model.Members(z).Count,
+            string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Alpha(z),controller.Model.Ink(z),z.StackId,controller.Model.Members(z).Count,
                 Appearance.For(controller.Model,z).Id, z.ContentRevision,
                 z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.FollowAgenda, z.Title);
             if (z.StackHidden) CloseOverview();
@@ -194,6 +202,15 @@ namespace LingxiDesk
         {
             var screen = Screen.FromHandle(handle);
             var area = PlacementGrid.Area(screen);
+            if (zone.DrawerId!=null)
+            {
+                var head=controller.Model.Drawer(zone)[0];
+                head.Top=Math.Max(0,Top-area.Top-(zone.Top-head.Top));
+                head.Left=Math.Max(0,Left-area.Left);
+                head.Monitor=screen.DeviceName; head.Placed=true;
+                modifying=false; controller.Update(); controller.SaveLater();
+                return;
+            }
             zone.Monitor = screen.DeviceName;
             zone.Left = Math.Max(0, Math.Min(Left - area.Left, area.Width - ActualWidth));
             zone.Top = Math.Max(0, Math.Min(Top - area.Top, area.Height - ActualHeight));
@@ -236,7 +253,11 @@ namespace LingxiDesk
                 if (zone.Locked) return;
                 double left=Left,top=Top;
                 modifying=true;
-                try { DragMove(); }
+                try
+                {
+                    using (var guides=controller.Model.AlignPanels ? new AlignmentGuides(handle,controller,zone) : null)
+                        DragMove();
+                }
                 catch (InvalidOperationException) { }
                 finally
                 {
@@ -284,7 +305,7 @@ namespace LingxiDesk
             bool desktop = host != null;
             var items = z.IsWidget ? null : c.In(z);
             var theme = Appearance.For(c.Model,z);
-            double opacity = c.Model.Alpha(z.IsWidget) / 100.0;
+            double opacity = c.Model.Alpha(z) / 100.0;
             var surface = new Border { CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
                 BorderBrush = View.Brush(desktop ? "#90FFFFFF" : "#D6E2EE"), Background = theme.Surface(z.Tint,opacity),
                 AllowDrop = !z.IsWidget, SnapsToDevicePixels = true };
@@ -292,11 +313,11 @@ namespace LingxiDesk
             surface.Child = grid;
             WidgetPalette.Install(surface,theme);
             if (theme.Glass) GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
-            string ink=z.IsWidget ? c.Model.WidgetLowInk : c.Model.LowInk;
+            string ink=c.Model.Ink(z);
             Action<double> contrast=null;
             if (opacity<=.55)
             {
-                if (!desktop) WidgetPalette.Contrast(surface,theme,opacity,246,null);
+                if (!desktop) WidgetPalette.Contrast(surface,theme,opacity,246,z.InkOverride);
                 else if (ink=="light" || ink=="dark") WidgetPalette.Contrast(surface,theme,opacity,0,ink);
                 else contrast=light=>WidgetPalette.Contrast(surface,theme,opacity,light,null);
             }
@@ -390,10 +411,11 @@ namespace LingxiDesk
                 surface.Tag = scroll;
                 dock.Children.Add(scroll);
                 var wrap = new WrapPanel();
+                if (z.AutoFit && z.Columns>0) { wrap.MaxWidth=z.Columns*PanelLayout.CellWidth(c.Model.Size); wrap.HorizontalAlignment=HorizontalAlignment.Left; }
                 foreach (var item in items) wrap.Children.Add(Tile(c, z, item,theme));
                 scroll.Content = wrap;
             }
-            if (desktop && !z.Locked && !z.Fold)
+            if (desktop && !z.Locked && !z.Fold && z.DrawerId==null)
             {
                 var mark = View.Symbol("\uE784", 12, View.Muted);
                 GlassSurface.Protect(mark,theme,opacity);
@@ -448,7 +470,7 @@ namespace LingxiDesk
             label.Margin = new Thickness(0, 5, 0, 0);
             content.Children.Add(label);
             var button = View.Button(item.Name, null, delegate { }, false, true);
-            GlassSurface.Protect(label,theme,c.Model.Opacity/100.0,button);
+            GlassSurface.Protect(label,theme,c.Model.Alpha(z)/100.0,button);
             button.Content = content; button.Tag = item;
             button.BorderThickness = new Thickness(1);
             c.Track(button);
@@ -456,14 +478,21 @@ namespace LingxiDesk
             if (z.AutoFit) button.Height=PanelLayout.CellHeight(size)-2;
             button.Padding = new Thickness(4, 7, 4, 6);
             button.ToolTip = item.Name + (String.IsNullOrEmpty(item.Path) || item.Path.StartsWith("::") ? "" : Environment.NewLine + item.Path);
+            bool systemMenu=false;
             button.PreviewMouseRightButtonDown += delegate {
                 if (!c.Selected.Contains(item.Id)) c.Pick(item.Id,z,false,false);
-                button.ContextMenu = c.ItemOptions(item, z);
+                systemMenu=(Keyboard.Modifiers & ModifierKeys.Shift)!=0;
+                button.ContextMenu = systemMenu ? null : c.ItemOptions(item,z,Window.GetWindow(button));
+            };
+            button.PreviewMouseRightButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
+                if (!systemMenu) return;
+                systemMenu=false; e.Handled=true;
+                c.NativeOptions(c.PickedFor(item.Id),Window.GetWindow(button));
             };
             button.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 c.PickKeys(z,item,e);
                 if (e.Key == Key.Enter) { e.Handled = true; c.RunItem(item, DeskItems.Open); }
-                if (e.Key == Key.Apps) { e.Handled = true; View.Popup(button, c.ItemOptions(item, z)); }
+                if (e.Key == Key.Apps) { e.Handled = true; View.Popup(button, c.ItemOptions(item,z,Window.GetWindow(button))); }
             };
             Point start = new Point(); bool held = false, pending = false, toggle = false;
             button.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {

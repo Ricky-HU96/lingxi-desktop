@@ -244,7 +244,7 @@ namespace LingxiDesk
             finally { Marshal.FreeCoTaskMem(id); }
         }
 
-        private static IntPtr Parse(DeskItem item)
+        internal static IntPtr Parse(DeskItem item)
         {
             if (item == null || String.IsNullOrEmpty(item.Path))
                 throw new ArgumentException("没有选中桌面项目。");

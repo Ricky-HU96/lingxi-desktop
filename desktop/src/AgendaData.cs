@@ -86,7 +86,7 @@ namespace LingxiDesk
                 UseDefaultCredentials=false, AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate })
                 { Timeout=TimeSpan.FromSeconds(16),MaxResponseContentBufferSize=Limit })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.2");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.3");
                 for (int i=0;i<sources.Count;i+=5)
                 {
                     token.ThrowIfCancellationRequested();

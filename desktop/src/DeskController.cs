@@ -63,7 +63,7 @@ namespace LingxiDesk
                 if (Active && screens != PlacementGrid.Signature())
                 {
                     screens = PlacementGrid.Signature();
-                    foreach (var panel in Windows.Values) panel.Position();
+                    Update();
                 }
                 if (++ticks % 15 == 0) { Read(false); PollWeather(); }
             };
@@ -242,6 +242,7 @@ namespace LingxiDesk
         internal void Update()
         {
             Model.NormalizeStacks();
+            FitDrawers();
             foreach (var panel in Model.Zones) if (panel.AutoFit || panel.FitWidth>0) Refit(panel);
             PruneWeather();
             Home.Refresh();
@@ -263,6 +264,7 @@ namespace LingxiDesk
             var appearing = Windows.Count == 0 ? null :
                 visible.FirstOrDefault(z=>z.Type == Layout.Inbox && !Windows.ContainsKey(z.Key));
             PlacementGrid.Assign(occupied, false, appearing);
+            FitDrawers();
             foreach (var z in visible)
             {
                 ZoneWindow w;
@@ -364,17 +366,16 @@ namespace LingxiDesk
         {
             var menu = new ContextMenu();
             View.Menu(menu, "重命名", delegate { EditZone(z); });
-            View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { bool next=!z.Locked; foreach (var part in Model.Members(z)) part.Locked=next; }); });
+            View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { bool next=!z.Locked; foreach (var part in z.DrawerId==null ? Model.Members(z) : Model.Drawer(z)) part.Locked=next; }); });
             View.Menu(menu, (z.Fold ? "展开" : "折叠") + (z.IsWidget ? "组件" : "分区"), delegate { ToggleFold(z); });
             if (!z.IsWidget)
             {
-                var fit=View.Menu(menu,"按图标数量自适应大小",delegate {
-                    Change(delegate { z.AutoFit=!z.AutoFit; });
-                },z.AutoFit);
-                fit.ToolTip="按图标行列收放，空间不足时保留滚动条。手动缩放可恢复固定尺寸";
+                DrawerMenu(menu,z);
             }
             else StackMenu(menu,z);
             AddThemeMenu(menu, z);
+            LocalAppearance(menu,z);
+            View.Menu(menu,"摆放模式 · 对齐辅助线",delegate { Change(delegate { Model.AlignPanels=!Model.AlignPanels; }); },Model.AlignPanels);
             if (z.IsWidget) WidgetSettings(menu,z,Window.GetWindow(target));
             var colors = View.Menu(menu, z.IsWidget ? "组件颜色" : "分区颜色", null);
             for (int j = 0; j < View.Labels.Length; j++)
@@ -419,12 +420,14 @@ namespace LingxiDesk
             catch (Exception ex) { View.Notice("没有完成这次操作。\n" + ex.Message); }
         }
 
-        internal ContextMenu ItemOptions(DeskItem item, Zone z)
+        internal ContextMenu ItemOptions(DeskItem item, Zone z,Window owner=null)
         {
             var menu = new ContextMenu();
             string[] ids = PickedFor(item.Id);
             if (ids.Length == 1) View.Menu(menu, "打开", delegate { RunItem(item, DeskItems.Open); });
             else View.Menu(menu, "已选 " + ids.Length + " 项", null).IsEnabled = false;
+            View.Menu(menu,"系统右键菜单…",delegate { NativeOptions(ids,owner ?? Home); }).InputGestureText="Shift + 右键";
+            menu.Items.Add(new Separator());
             Destinations(View.Menu(menu, "移至分区", null), ids);
             if (ids.Any(id=>Model.Find(Model.For(id)).Type != Layout.Inbox))
                 View.Menu(menu,"移出分区（放入未分类）",delegate { MoveItems(ids,null,null); });

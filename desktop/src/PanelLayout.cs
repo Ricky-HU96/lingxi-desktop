@@ -23,6 +23,11 @@ namespace LingxiDesk
             int maxRows=Math.Max(1,(int)Math.Floor((limitH-60)/h));
             int preferred=Math.Max(1,(int)Math.Floor((Math.Min(z.Width,limitW)-12)/w));
             int cols=Math.Max(1,Math.Min(maxCols,Math.Min(count,Math.Max(preferred,(count+maxRows-1)/maxRows))));
+            if (z.Columns>0)
+            {
+                cols=Math.Max(1,Math.Min(Math.Min(z.Columns,maxCols),count));
+                if (count>cols*maxRows) cols=Math.Min(cols,Math.Max(1,(int)((limitW-27)/w)));
+            }
             int rows=(count+cols-1)/cols;
             z.FitWidth=Math.Min(limitW,Math.Max(z.MinWidth,14+cols*w+(rows>maxRows ? 13 : 0)));
             z.FitHeight=Math.Min(limitH,Math.Max(z.MinHeight,60+rows*h));
@@ -88,9 +93,9 @@ namespace LingxiDesk
     {
         internal void Refit(Zone z)
         {
-            var screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==z.Monitor) ?? Screen.PrimaryScreen;
-            var area=PlacementGrid.Area(screen);
-            PanelLayout.Fit(z,In(z).Count,Model.Size,area.Width-Math.Max(0,z.Left),area.Height-Math.Max(0,z.Top));
+            if (z.DrawerId!=null) return;
+            var area=WorkArea(z);
+            PanelLayout.Fit(z,In(z).Count,Model.Size,z.Columns>0 ? area.Width : area.Width-Math.Max(0,z.Left),area.Height-Math.Max(0,z.Top));
         }
 
         internal void ToggleFold(Zone z)
@@ -98,6 +103,7 @@ namespace LingxiDesk
             Change(delegate {
                 bool value=!z.Fold;
                 foreach (var w in Model.Members(z)) w.Fold=value;
+                if (z.DrawerId!=null) FitDrawers(value ? null : z);
             });
         }
 

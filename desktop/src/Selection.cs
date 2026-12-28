@@ -111,6 +111,7 @@ namespace LingxiDesk
                 var zone = target == null ? Model.Category(Layout.Inbox) : Model.Find(target);
                 Model.MoveMany(ids, zone.Key, before);
                 zone.Fold = false;
+                if (zone.DrawerId!=null) FitDrawers(zone);
                 ClearPicks();
             });
         }

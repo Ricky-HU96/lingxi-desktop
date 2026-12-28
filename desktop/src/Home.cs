@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.6.2", 12, View.Muted);
+            var ver = View.Text("0.6.3", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -118,6 +118,8 @@ namespace LingxiDesk
         internal ContextMenu SettingsMenu()
         {
             var menu = new ContextMenu();
+            View.Menu(menu,"摆放模式 · 对齐辅助线",delegate { c.Change(delegate { c.Model.AlignPanels=!c.Model.AlignPanels; }); },c.Model.AlignPanels)
+                .ToolTip="拖动标题时对齐边缘和中心，按住 Alt 暂停吸附";
             View.Menu(menu, "自动分类新图标", delegate { c.Change(delegate { c.Model.Auto = !c.Model.Auto; }); }, c.Model.Auto);
             menu.Items.Add(new Separator());
             var sizes = View.Menu(menu, "图标大小", null);
@@ -145,7 +147,7 @@ namespace LingxiDesk
                 }); },mode==setting);
             }
             View.Menu(menu, "使用说明", delegate {
-                View.Notice("双击打开图标。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，分区单击标题折叠，拖动标题移动。组件拖到另一张卡片上可叠放，滚轮切换，按住 Shift 滚动内容。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
+                View.Notice("双击打开图标，Shift 加右键打开系统菜单。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，分区单击标题折叠，拖动标题移动。组件拖到另一张卡片上可叠放，标题栏滚动切换，正文滚动浏览。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
             });
             return menu;
         }

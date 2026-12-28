@@ -117,7 +117,7 @@ namespace LingxiDesk
         static void Fit(DeskController desk,Zone z)
         {
             var model=desk.Model;
-            Click(desk.ZoneMenu(z,desk.Home),"按图标数量自适应大小");
+            Click(Option(desk.ZoneMenu(z,desk.Home),"按图标数量自适应大小"),"自动列数");
             Check(z.AutoFit && desk.In(z).Count==24,"自适应入口");
             foreach (int size in new [] {28,36,44,52})
             {

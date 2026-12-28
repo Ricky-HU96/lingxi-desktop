@@ -8,8 +8,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyTitle("灵犀桌面整理")]
 [assembly: AssemblyProduct("灵犀桌面整理")]
 [assembly: AssemblyCompany("宇之语")]
-[assembly: AssemblyVersion("0.6.2.0")]
-[assembly: AssemblyFileVersion("0.6.2.0")]
+[assembly: AssemblyVersion("0.6.3.0")]
+[assembly: AssemblyFileVersion("0.6.3.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LingxiDesk
@@ -29,6 +29,8 @@ namespace LingxiDesk
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Length==1 && (args[0]=="--shell-popup" || args[0]=="--shell-count"))
+                return ShellMenu.Worker(args[0]=="--shell-count");
             if (NativeDesk.RunGuard(args)) return 0;
             bool first;
             using (var instance = new Mutex(true, @"Local\LingxiDesk.Phase1", out first))
