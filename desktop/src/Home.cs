@@ -8,7 +8,7 @@ using System.Windows.Media;
 
 namespace LingxiDesk
 {
-    internal sealed class Home : Window
+    internal sealed partial class Home : Window
     {
         readonly DeskController c;
         readonly DockPanel top = new DockPanel();
@@ -42,7 +42,7 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.6.4", 12, View.Muted);
+            var ver = View.Text("0.6.5", 12, View.Muted);
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -110,48 +110,6 @@ namespace LingxiDesk
             if (undo != null) undo.IsEnabled = c.CanUndo;
         }
 
-        void Preferences(FrameworkElement origin)
-        {
-            View.Popup(origin,SettingsMenu());
-        }
-
-        internal ContextMenu SettingsMenu()
-        {
-            var menu = new ContextMenu();
-            View.Menu(menu,"摆放模式 · 对齐辅助线",delegate { c.Change(delegate { c.Model.AlignPanels=!c.Model.AlignPanels; }); },c.Model.AlignPanels)
-                .ToolTip="拖动标题时对齐边缘和中心，按住 Alt 暂停吸附";
-            View.Menu(menu, "自动分类新图标", delegate { c.Change(delegate { c.Model.Auto = !c.Model.Auto; }); }, c.Model.Auto);
-            menu.Items.Add(new Separator());
-            var sizes = View.Menu(menu, "图标大小", null);
-            foreach (int value in new [] { 28,36,44,52 })
-            {
-                int v = value;
-                View.Menu(sizes, v + " 像素", delegate { c.Change(delegate { c.Model.Size = v; }); }, v == c.Model.Size);
-            }
-            bool widgets=WidgetsPage;
-            var opacity = View.Menu(menu, widgets ? "组件背景不透明度" : "分区背景不透明度", null);
-            foreach (int value in new [] { 10,20,30,40,55,75,91,100 })
-            {
-                int v = value;
-                View.Menu(opacity, v + "%", delegate { c.Change(delegate { c.Model.SplitAppearance();
-                    if (widgets) c.Model.WidgetOpacity=v; else c.Model.Opacity=v;
-                }); }, v == c.Model.Alpha(widgets));
-            }
-            var ink=View.Menu(menu,widgets ? "低不透明度组件文字" : "低不透明度分区文字",null);
-            string setting=widgets ? c.Model.WidgetLowInk : c.Model.LowInk;
-            foreach (string label in new [] { "自动适应壁纸","浅色文字","深色文字" })
-            {
-                string mode=label=="浅色文字" ? "light" : label=="深色文字" ? "dark" : null;
-                View.Menu(ink,label,delegate { c.Change(delegate {
-                    if (widgets) c.Model.WidgetLowInk=mode; else c.Model.LowInk=mode;
-                }); },mode==setting);
-            }
-            View.Menu(menu, "使用说明", delegate {
-                View.Notice("双击打开图标，Shift 加右键打开系统菜单。点「多选」或按住 Ctrl 点选，按住 Shift 连选，Ctrl+A 全选当前区，Esc 取消。拖动已选项或右键移动。Ctrl+Z 可在面板撤销整批操作。\n\n「移出分区」或移除分区会把图标送回「未分类」，空时自动隐藏。手动分组优先，右键「按类型归类」可重新分类。\n\n在「组件中心」添加组件。启用后直接在桌面编辑，分区单击标题折叠，拖动标题移动。组件拖到另一张卡片上可叠放，标题栏滚动切换，正文滚动浏览。「…」可换主题、锁定位置或移除。\n\n还原或退出可恢复原桌面。布局和组件内容会保留。");
-            });
-            return menu;
-        }
-
         // 登录变化只更新入口，各卡片自行清理会话，避免重建整页导致离线取字或搜索中断。
         internal void UpdateConnection()
         {
@@ -200,6 +158,10 @@ namespace LingxiDesk
             headings.Children.Add(hint); top.Children.Add(headings);
             if (!WidgetsPage)
             {
+                commands.Children.Add(View.Button("新建分区", "\uE8F4", delegate {
+                    int prior = c.Model.Zones.Count; c.EditZone(null);
+                    if (c.Model.Zones.Count > prior) ScrollLast();
+                }));
                 var classify = View.Button("一键分类", "\uE945", delegate {
                     c.Change(delegate { c.Model.Sync(c.Items.Values.ToList(), true); c.ClearPicks(); });
                     Status("已按规则和类型整理，手动分组已保留。");
@@ -207,10 +169,6 @@ namespace LingxiDesk
                 classify.IsEnabled = c.Ready;
                 commands.Children.Add(classify);
                 commands.Children.Add(View.Button("分类规则","\uE71C",c.EditRules));
-                commands.Children.Add(View.Button("新建分区", "\uE8F4", delegate {
-                    int prior = c.Model.Zones.Count; c.EditZone(null);
-                    if (c.Model.Zones.Count > prior) ScrollLast();
-                }));
                 multi = View.Button("多选", "\uE762", delegate {
                     if (c.Picking) c.ClearPicks();
                     else { c.Picking = true; UpdatePicks(); }
@@ -226,26 +184,12 @@ namespace LingxiDesk
                 commands.Children.Add(only);
             }
             if (WidgetsPage) UpdateConnection();
-            var theme = View.Button(WidgetsPage ? "组件主题" : "分区主题", "\uE790", delegate { });
-            theme.ToolTip = WidgetsPage ? "统一更改所有组件主题，保留分区主题" : "统一更改所有分区主题，保留组件主题";
-            theme.Click += delegate {
-                var menu = new ContextMenu();
-                c.FillThemes(menu,null,WidgetsPage); View.Popup(theme,menu);
-            };
-            commands.Children.Add(theme);
-            var presets = View.Button("布局模板", "\uE8A9", delegate { });
-            presets.ToolTip = "套用预设、保存与恢复自己的桌面布局";
-            presets.Click += delegate { c.PresetMenu(presets); };
-            commands.Children.Add(presets);
             undo = View.Button("撤销", "\uE7A7", c.Undo);
             UpdateUndo();
             commands.Children.Add(undo);
-            var arrange = View.Button("重新排列", "\uE80A", delegate { c.Arrange(); Status("已将未锁定的项目排回主屏幕。"); });
-            arrange.ToolTip = c.WidgetsOnly ? "仅排列未锁定的组件" : "将未锁定的分区和组件重新排列到主屏幕";
-            commands.Children.Add(arrange);
             if (!WidgetsPage) commands.Children.Add(View.Button("刷新", "\uE72C", delegate { Status("正在刷新…"); c.Read(true); }));
-            var cfg = View.Button("设置", "\uE713", delegate { });
-            cfg.Click += delegate { Preferences(cfg); }; commands.Children.Add(cfg);
+            commands.Children.Add(View.Button("设置","\uE713",delegate { Preferences(WidgetsPage ? 1 : 0); }));
+            commands.Children.Add(View.Button("使用帮助","\uE897",delegate { Preferences(3); },false,true));
             foreach (Button button in commands.Children)
             {
                 button.Margin = new Thickness(0,0,7,5);

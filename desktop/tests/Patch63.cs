@@ -95,20 +95,20 @@ namespace LingxiDesk
                 c.Accept(items,true);
                 var m=c.Model;
                 Check(Find(c.ItemOptions(items[0],m.Category("应用")),"系统右键菜单…")!=null,"缺少系统菜单入口");
-                Check(File.ReadAllText(file+".v062")==old && m.FormatVersion==11,"旧版升级");
+                Check(File.ReadAllText(file+".v062")==old && m.FormatVersion==12,"旧版升级");
                 var a=m.Category("应用"); a.Title="常用软件";
                 var b=m.Create("其他软件"); m.MoveMany(items.Skip(24).Select(t=>t.Id),b.Key,null);
                 var w=m.AddWidget("note"); var second=m.AddWidget("note");
                 a.Left=20; a.Top=14; a.Placed=true;
-                Pick(c.ZoneMenu(a,c.Home),"背景不透明度","30%");
-                Pick(c.ZoneMenu(a,c.Home),"低不透明度文字","浅色文字");
-                Pick(c.ZoneMenu(w,c.Home),"背景不透明度","20%");
-                Pick(c.ZoneMenu(w,c.Home),"低不透明度文字","深色文字");
+                Pick(c.ZoneMenu(a,c.Home),"外观","背景不透明度","30%");
+                Pick(c.ZoneMenu(a,c.Home),"外观","低不透明度文字","浅色文字");
+                Pick(c.ZoneMenu(w,c.Home),"外观","背景不透明度","20%");
+                Pick(c.ZoneMenu(w,c.Home),"外观","低不透明度文字","深色文字");
                 Check(m.Alpha(a)==30 && m.Ink(a)=="light" && m.Alpha(w)==20 && m.Ink(w)=="dark" &&
                     m.Alpha(b)==91 && m.Alpha(second)==91 && m.Ink(second)==null,"单独外观互相影响");
-                Pick(c.ZoneMenu(w,c.Home),"低不透明度文字","跟随组件设置");
+                Pick(c.ZoneMenu(w,c.Home),"外观","低不透明度文字","跟随组件设置");
                 Check(m.Ink(w)==null,"默认文字恢复");
-                Pick(c.Home.SettingsMenu(),"摆放模式 · 对齐辅助线");
+                c.Home.ToggleAlignment();
                 double x,y;
                 var snapped=AlignmentGuides.Snap(new Rect(104,199,200,230),new [] { new Rect(100,50,100,380) },out x,out y);
                 Check(m.AlignPanels && snapped.Left==100 && snapped.Bottom==430 && x==100 && y==430,"边缘吸附");

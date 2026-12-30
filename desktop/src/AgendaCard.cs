@@ -49,22 +49,26 @@ namespace LingxiDesk
         internal void CalendarSettings(ItemsControl menu,Zone z,Window owner)
         {
             View.Menu(menu,"打开系统日历",SystemCalendar.Open);
+            View.Menu(menu,"日程接入教程…",delegate { AgendaGuide(owner); });
             View.Menu(menu,"跟随 Windhawk 日程",delegate {
-                if (!z.FollowAgenda)
+                if (z.FollowAgenda) { Change(delegate { z.FollowAgenda=false; }); return; }
+                bool usePublic=!AgendaData.Installed();
+                if (usePublic && !AgendaData.Installed(true))
                 {
-                    if (!AgendaData.Installed())
-                    { View.Notice("未检测到已启用的 Agenda in Calendar View (Native Lunar)。仍可使用农历月历和系统日历。"); return; }
-                    const string question="允许这张月历只读使用本机 Windhawk 的纪念日和日历订阅吗？\n\n"+
-                        "显示月历时会直接请求已配置的 HTTPS 日历并读取本地 .ics 文件，日程可能在桌面上可见。"+
-                        "不会上传给灵犀，不保存订阅地址或日程内容，也不会改动插件。";
-                    var answer=owner!=null && owner.IsVisible ?
-                        MessageBox.Show(owner,question,"跟随日程",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No) :
-                        MessageBox.Show(question,"跟随日程",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
-                    if (answer!=MessageBoxResult.Yes) return;
+                    if (!AgendaGuide(owner,true)) return;
+                    usePublic=!AgendaData.Installed();
+                    if (usePublic && !AgendaData.Installed(true)) return;
                 }
+                string question="允许这张月历读取 "+(usePublic ? "公开版的日历订阅" : "农历定制版的纪念日和日历订阅")+"吗？\n\n"+
+                    "显示月历时会直接请求已配置的 HTTPS 日历并读取本地 .ics 文件，日程可能在桌面上可见。"+
+                    "不会上传给灵犀，不保存订阅地址或日程内容，也不会改动插件。";
+                var answer=owner!=null && owner.IsVisible ?
+                    MessageBox.Show(owner,question,"跟随日程",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No) :
+                    MessageBox.Show(question,"跟随日程",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
+                if (answer!=MessageBoxResult.Yes) return;
                 Change(delegate {
-                    z.FollowAgenda=!z.FollowAgenda;
-                    if (z.FollowAgenda && !z.Locked && z.StackId==null)
+                    z.PublicAgenda=usePublic; z.FollowAgenda=true;
+                    if (!z.Locked && z.StackId==null)
                     { z.Height=Math.Max(z.Height,476); z.Width=Math.Max(z.Width,344); }
                 });
             },z.FollowAgenda);
@@ -224,7 +228,8 @@ namespace LingxiDesk
                 active=job; busy=true; refresh.IsEnabled=false; Detail();
                 try
                 {
-                    var updated=await Task.Run(()=>AgendaData.Read(job.Token),job.Token);
+                    bool usePublic=zone.PublicAgenda;
+                    var updated=await Task.Run(()=>AgendaData.Read(job.Token,usePublic),job.Token);
                     if (active!=job) return;
                     data=updated;
                 }
@@ -353,13 +358,13 @@ namespace LingxiDesk
             state.Text="";
             if (!zone.FollowAgenda)
             {
-                entries.Children.Add(View.Text("在「…」中开启「跟随 Windhawk 日程」",12,View.Muted));
+                entries.Children.Add(View.Text("农历可直接使用，日程同步可选。",12,View.Muted));
                 if (!preview)
                 {
-                    var open=View.Button("打开系统日历","\uE8A7",SystemCalendar.Open);
-                    open.HorizontalAlignment=HorizontalAlignment.Left;
-                    open.Margin=new Thickness(0,7,0,0);
-                    entries.Children.Add(open);
+                    var links=new WrapPanel();
+                    links.Children.Add(View.Button("日程接入教程","\uE8A5",delegate { DeskController.AgendaGuide(Window.GetWindow(Root)); },false,true));
+                    links.Children.Add(View.Button("系统日历","\uE8A7",SystemCalendar.Open,false,true));
+                    entries.Children.Add(links);
                 }
                 return;
             }
@@ -368,7 +373,7 @@ namespace LingxiDesk
                 !data.Available ? "未找到插件" : list.Count+" 项日程";
             if (list.Count==0)
             {
-                entries.Children.Add(View.Text(busy ? "正在读取日历…" : !data.Available ? "请检查本机插件是否已启用" :
+                entries.Children.Add(View.Text(busy ? "正在读取日历…" : !data.Available ? "未检测到已选插件，请查看「…」中的教程" :
                     data.Failed>0 ? "尚无可显示的日程，点刷新重试" : "当天暂无日程",12,View.Muted));
                 return;
             }

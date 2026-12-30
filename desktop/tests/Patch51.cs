@@ -49,7 +49,7 @@ namespace LingxiDesk
             model.ApplyTheme("glass",true);
             Check(note.Theme==null && zone.Theme=="linen" && model.Theme=="glow","组件主题串到分区");
             desk.Home.Switch(false);
-            Click(Option(desk.Home.SettingsMenu(),"分区背景不透明度"),"10%");
+            Click(desk.Home.OpacityChoices(false),"10%");
             Check(model.Opacity==10 && model.WidgetOpacity==30,"分区不透明度串到组件");
             desk.Home.Switch(true);
             var win=new ZoneWindow(desk,note);
@@ -58,7 +58,7 @@ namespace LingxiDesk
                 note.Theme=theme.Id;
                 foreach (int value in new [] {10,20,30,40,55,75,91,100})
                 {
-                    Click(Option(desk.Home.SettingsMenu(),"组件背景不透明度"),value+"%");
+                    Click(desk.Home.OpacityChoices(true),value+"%");
                     win.Bind(note);
                     var card=(Border)win.Content;
                     Check(model.Opacity==10 && Math.Abs(card.Background.Opacity*100-value)<.01 && card.Opacity==1,
@@ -104,7 +104,7 @@ namespace LingxiDesk
                 sheet.Children.Add(line);
             }
             LayoutTest.Render(sheet,756,496,Path.Combine(output,"深浅壁纸对照.png"));
-            Click(Option(desk.Home.SettingsMenu(),"低不透明度组件文字"),"浅色文字");
+            Click(desk.Home.InkChoices(true),"浅色文字");
             Check(model.LowInk==null && model.WidgetLowInk=="light","手动字色互相影响");
             var manual=new ZoneWindow(desk,note);
             var edit=(Border)manual.Content;

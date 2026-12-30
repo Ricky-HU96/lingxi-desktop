@@ -1,0 +1,194 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace LingxiDesk
+{
+    internal sealed partial class Home
+    {
+        void Preferences(int page)
+        {
+            var window=DeskController.ServiceWindow(this,"灵犀桌面 · 设置",730,525);
+            window.MinWidth=Math.Min(610,window.Width);
+            window.Content=SettingsContent(window,page);
+            window.ShowDialog();
+        }
+
+        internal ContextMenu OpacityChoices(bool widgets)
+        {
+            var menu=new ContextMenu();
+            foreach (int value in new [] { 10,20,30,40,55,75,91,100 })
+            {
+                int v=value;
+                View.Menu(menu,v+"%",delegate { c.Change(delegate {
+                    c.Model.SplitAppearance();
+                    if (widgets) c.Model.WidgetOpacity=v; else c.Model.Opacity=v;
+                }); },v==c.Model.Alpha(widgets));
+            }
+            return menu;
+        }
+
+        internal ContextMenu InkChoices(bool widgets)
+        {
+            var menu=new ContextMenu();
+            string setting=widgets ? c.Model.WidgetLowInk : c.Model.LowInk;
+            foreach (string label in new [] { "自动适应壁纸","浅色文字","深色文字" })
+            {
+                string mode=label=="浅色文字" ? "light" : label=="深色文字" ? "dark" : null;
+                View.Menu(menu,label,delegate { c.Change(delegate {
+                    if (widgets) c.Model.WidgetLowInk=mode; else c.Model.LowInk=mode;
+                }); },mode==setting);
+            }
+            return menu;
+        }
+
+        ContextMenu SizeChoices()
+        {
+            var menu=new ContextMenu();
+            foreach (int value in new [] { 28,36,44,52 })
+            {
+                int v=value;
+                View.Menu(menu,v+" 像素",delegate { c.Change(delegate { c.Model.Size=v; }); },v==c.Model.Size);
+            }
+            return menu;
+        }
+
+        internal void ToggleAlignment()
+        {
+            c.Change(delegate { c.Model.AlignPanels=!c.Model.AlignPanels; });
+        }
+
+        static void Setting(StackPanel page,string title,string hint,Button control=null)
+        {
+            double gap=control==null ? 7 : 12;
+            var row=new DockPanel { Margin=new Thickness(0,gap,0,gap) };
+            if (control!=null)
+            {
+                control.VerticalAlignment=VerticalAlignment.Center;
+                control.MinWidth=106;
+                control.Margin=new Thickness(12,0,0,0);
+                View.Docked(row,control,Dock.Right);
+            }
+            var labels=new StackPanel();
+            labels.Children.Add(View.Text(title,14,View.Ink,true));
+            var summary=View.Text(hint,12,View.Muted);
+            summary.TextWrapping=TextWrapping.Wrap;
+            summary.Margin=new Thickness(0,4,0,0);
+            labels.Children.Add(summary);
+            row.Children.Add(labels);
+            page.Children.Add(new Border { BorderBrush=View.Brush("#E7EDF5"),BorderThickness=new Thickness(0,0,0,1),Child=row });
+        }
+
+        static Button Choice(string label,Func<ContextMenu> build,Action refresh)
+        {
+            var button=View.Button(label+"   ▾",null,delegate { });
+            button.Click+=delegate {
+                var menu=build();
+                menu.Closed+=delegate { button.Dispatcher.BeginInvoke(refresh,System.Windows.Threading.DispatcherPriority.Background); };
+                View.Popup(button,menu);
+            };
+            return button;
+        }
+
+        internal FrameworkElement SettingsContent(Window window,int initial)
+        {
+            string[] names={ "桌面分区","桌面组件","摆放布局","使用帮助" };
+            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE897" };
+            string[] subtitles={ "统一设置分区。单独调整请打开分区的「…」→「外观」。",
+                "统一设置组件。单独调整请打开组件的「…」→「外观」。",
+                "分区和组件共用。位置已锁定的项目不会参与重新排列。",
+                "第一次使用时，可以先在整理面板预览桌面。" };
+            var root=new DockPanel { Background=View.Brush("#FFFFFF") };
+            var rail=new StackPanel { Width=156, Background=View.Brush(View.Paper) };
+            var heading=View.Text("设置",21,View.Ink,true);
+            heading.Margin=new Thickness(24,22,0,18);
+            rail.Children.Add(heading);
+            View.Docked(root,rail);
+            var body=new DockPanel { Margin=new Thickness(26,22,22,14) };
+            root.Children.Add(body);
+            var bottom=new DockPanel { Margin=new Thickness(0,12,0,0) };
+            View.Docked(bottom,View.Button("完成",null,delegate { window.Close(); },true),Dock.Right);
+            bottom.Children.Add(View.Text("更改即时生效，可在整理面板撤销。",12,View.Muted));
+            View.Docked(body,bottom,Dock.Bottom);
+            var page=new StackPanel { Margin=new Thickness(0,0,5,0) };
+            var scroll=new ScrollViewer { Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
+            body.Children.Add(scroll);
+            int current=initial;
+            var tabs=new Button[names.Length];
+            Action refresh=delegate {
+                for (int i=0;i<tabs.Length;i++)
+                    tabs[i].Background=View.Brush(i==current ? "#D5E9FF" : View.Paper);
+                page.Children.Clear();
+                page.Children.Add(View.Text(names[current],20,View.Ink,true));
+                var intro=View.Text(subtitles[current],13,View.Muted);
+                intro.TextWrapping=TextWrapping.Wrap;
+                intro.Margin=new Thickness(0,6,0,10);
+                page.Children.Add(intro);
+                SettingsRows(page,current,window);
+            };
+            for (int i=0;i<names.Length;i++)
+            {
+                int index=i;
+                tabs[i]=View.Button(names[i],icons[i],delegate { current=index; refresh(); scroll.ScrollToTop(); },false,true);
+                tabs[i].Margin=new Thickness(12,0,12,6);
+                tabs[i].Height=40;
+                rail.Children.Add(tabs[i]);
+            }
+            refresh();
+            return root;
+        }
+
+        void SettingsRows(StackPanel page,int index,Window window)
+        {
+            Action refresh=delegate {
+                while (page.Children.Count>2) page.Children.RemoveAt(page.Children.Count-1);
+                SettingsRows(page,index,window);
+            };
+            Func<bool,Action,Button> toggle=(on,apply)=>View.Button(on ? "已开启" : "已关闭",null,delegate {
+                apply(); refresh();
+            },on);
+            var m=c.Model;
+            if (index<2)
+            {
+                bool widgets=index==1;
+                string ink=widgets ? m.WidgetLowInk : m.LowInk;
+                var theme=Appearance.All.FirstOrDefault(a=>a.Id==m.StyleId(widgets)) ?? Appearance.All[0];
+                Setting(page,"主题","更换会覆盖这类项目单独设置的主题。",
+                    Choice(theme.Name,delegate { var menu=new ContextMenu(); c.FillThemes(menu,null,widgets); return menu; },refresh));
+                Setting(page,"背景不透明度","数值越小，透出的壁纸越多。",Choice(m.Alpha(widgets)+"%",()=>OpacityChoices(widgets),refresh));
+                Setting(page,"低不透明度文字","背景不透明度为 55% 或更低时生效。",
+                    Choice(ink=="light" ? "浅色文字" : ink=="dark" ? "深色文字" : "自动适应壁纸",()=>InkChoices(widgets),refresh));
+                if (!widgets)
+                {
+                    Setting(page,"图标大小","调整分区中图标的显示尺寸。",Choice(m.Size+" 像素",SizeChoices,refresh));
+                    Setting(page,"自动分类新图标","按分类规则和文件类型整理新增图标。",
+                        toggle(m.Auto,delegate { c.Change(delegate { m.Auto=!m.Auto; }); }));
+                }
+                else
+                {
+                    Setting(page,"月历日程","农历可直接使用。接入日程需配置 Windhawk。",
+                        View.Button("接入教程",null,delegate { DeskController.AgendaGuide(window); }));
+                    Setting(page,"组件专属选项","点组件右上角「…」切换天气城市、调整便签字号或设置时钟。");
+                }
+            }
+            else if (index==2)
+            {
+                Setting(page,"对齐辅助线","拖动标题时吸附到边缘或中心，按住 Alt 暂停。",toggle(m.AlignPanels,ToggleAlignment));
+                Setting(page,"布局模板","保存当前桌面、恢复布局或套用预设。",
+                    View.Button("管理模板",null,delegate { c.PresetMenu(page); refresh(); }));
+                Setting(page,"重新排列",c.WidgetsOnly ? "将未锁定的组件放回主屏幕。" : "将未锁定的分区与组件放回主屏幕。",
+                    View.Button("重新排列",null,delegate { c.Arrange(); Status("已将未锁定的项目排回主屏幕。"); window.Close(); }));
+                Setting(page,"抽屉与叠放","分区「…」可将多个分区组成纵向抽屉。把一个组件拖到另一个上面，最多可叠放 9 个。");
+            }
+            else
+            {
+                Setting(page,"整理图标","在「桌面分区」点「一键分类」或「新建分区」，检查预览后点「启用桌面整理」。移出分区的图标会回到「未分类」，空时自动隐藏。");
+                Setting(page,"只想用组件","到「组件中心」点卡片添加，再选「仅显示组件」保留系统图标。只有「灵犀服务」一组必须连接灵犀。");
+                Setting(page,"操作桌面卡片","单击标题折叠或展开，拖动标题移动。叠放后在标题栏滚动可切换，点序号可选卡，在正文滚动可浏览内容。");
+                Setting(page,"批量移动与右键","按住 Ctrl 多选、Shift 连选，Ctrl+A 全选本区，Esc 取消。拖动已选图标可一起移动，Shift 加右键打开系统菜单。");
+                Setting(page,"撤销与还原","整理面板按 Ctrl+Z 撤销。点「还原系统桌面」或退出可恢复系统图标，保留布局和组件内容。");
+            }
+        }
+    }
+}

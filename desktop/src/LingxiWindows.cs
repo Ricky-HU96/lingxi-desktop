@@ -9,7 +9,7 @@ namespace LingxiDesk
     internal sealed partial class DeskController
     {
         Window connection;
-        static Window ServiceWindow(Window owner,string title,int width,int height)
+        internal static Window ServiceWindow(Window owner,string title,int width,int height)
         {
             var window=new Window { Title=title, Icon=View.AppIcon, FontFamily=View.Font,
                 Width=Math.Min(width,SystemParameters.WorkArea.Width-20),

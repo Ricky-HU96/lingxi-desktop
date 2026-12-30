@@ -64,7 +64,6 @@ namespace LingxiDesk
             {
                 var scroll=new ScrollViewer { Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly };
-                GlassScroll.Apply(scroll,Appearance.For(desk.Model,zone).Dark,false,false);
                 root.Children.Add(scroll);
             }
             Child=root;

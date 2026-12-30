@@ -2,15 +2,15 @@
 
 把常用软件、文件夹和文档放进可以收起的分区，把待办、天气和日历留在手边。**分区只记录图标的位置与归属，原文件仍在原路径。** 如果只想用小组件，也可以保留 Windows 自带的桌面图标。
 
-**当前发布版 0.6.4**　·　64 位 Windows 10 / 11　·　.NET Framework 4.8　·　无需安装灵犀本体
+**当前发布版 0.6.5**　·　64 位 Windows 10 / 11　·　.NET Framework 4.8　·　无需安装灵犀本体
 
-[下载安装包](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.4/LingxiDesk-0.6.4-x64-Setup.exe) · [下载校验文件](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.4/LingxiDesk-0.6.4-x64-Setup.exe.sha256) · [历史版本](https://github.com/Ricky-HU96/lingxi-desktop/releases) · [详细操作手册](desktop/README.md)
+[下载安装包](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.5/LingxiDesk-0.6.5-x64-Setup.exe) · [下载校验文件](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.5/LingxiDesk-0.6.5-x64-Setup.exe.sha256) · [历史版本](https://github.com/Ricky-HU96/lingxi-desktop/releases) · [详细操作手册](desktop/README.md)
 
 ![液态玻璃主题下的便签和待办清单](docs/images/widgets.png)
 
 本版发布者为 **Ricky-HU96**　·　[MITNC-1.1 许可协议](LICENSE)
 
-平滑收放分区与组件，拖动图标悬停时临时展开抽屉，拖放结束恢复原布局。
+统一组件滚动条和标题收放，整理设置与组件分类，新增月历日程接入教程。
 
 ## 第一次使用
 
@@ -20,7 +20,7 @@
 4. **还原或退出**。启用期间，关闭主面板会让程序在托盘继续运行。点「还原系统桌面」返回原桌面，或在托盘点「还原桌面并退出」。下次启动仍先显示预览，分组、组件和摆放位置都会保留。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\LingxiDesk-0.6.4-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\LingxiDesk-0.6.5-x64-Setup.exe
 ```
 
 ## 整理图标
@@ -46,7 +46,7 @@ Get-FileHash -Algorithm SHA256 .\LingxiDesk-0.6.4-x64-Setup.exe
 | ![上层展开，下层保留标题](docs/images/drawers.png) | ![点击标题数字查看九个叠放组件](docs/images/stack.png) |
 | 上层分区「… → 抽屉模式」中选下层分区和每排列数。展开上层会收起下层，展开下层时若空间足够则保留上层。 | 拖动展开且未锁定的组件，使两张卡片重叠至少较小卡片的一半。每组最多 9 张，在标题栏滚动切换，点击序号查看总览。 |
 
-- **移动与收放**。拖标题移动。把图标拖到折叠的抽屉标题上，稍作停留即可展开，拖放结束后恢复原状。单击分区顶部或双击组件标题折叠。单独的分区可在「… → 按图标数量自适应大小」指定每排列数，或拖右下角改回手动尺寸。抽屉整组移动，共用列数。
+- **移动与收放**。拖标题移动。把图标拖到折叠的抽屉标题上，稍作停留即可展开，拖放结束后恢复原状。单击分区顶部或组件标题收放。单独的分区可在「… → 按图标数量自适应大小」指定每排列数，或拖右下角改回手动尺寸。抽屉整组移动，共用列数。
 - **对齐与多屏**。启用「摆放模式 · 对齐辅助线」，拖动时可对齐同屏其他卡片的边缘和中心，按住 `Alt` 临时取消吸附。「重新排列」把未锁定的项目排回主屏。
 - **主题与可读性**。可选柔雾、流光、暖白、夜幕、经典分栏和液态玻璃。分区和组件可分别设置主题与背景不透明度，单张卡片可在「…」单独调整。背景不透明度不高于 55% 时，可选自动适应壁纸、浅色或深色文字。
 - **布局模板**。先保存当前布局，再试「专注办公」「日常生活」或「夜间阅读」。恢复自存模板时保留锁定位置、图标归属和编辑内容。
@@ -72,7 +72,7 @@ Get-FileHash -Algorithm SHA256 .\LingxiDesk-0.6.4-x64-Setup.exe
 
 ![月历的浅色和夜幕主题，示例中包含节假日和纪念日](docs/images/calendar.png)
 
-以上图片均使用模拟数据。月历的「跟随 Windhawk 日程」默认关闭。启用后读取本机适配的 Agenda in Calendar View (Native Lunar) 插件配置，直接访问配置的订阅或本地日历文件。Windows 11 上点击年月可打开系统日历。
+以上图片均使用模拟数据，部分取自早期版本。月历的「… → 日程接入教程」可查看设置步骤。月历的「跟随 Windhawk 日程」默认关闭。启用后读取本机适配的 Agenda in Calendar View (Native Lunar) 插件配置，直接访问配置的订阅或本地日历文件。Windows 11 上点击年月可打开系统日历。
 
 ## 可选连接与数据存放
 

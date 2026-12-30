@@ -367,6 +367,13 @@ namespace LingxiDesk
         internal ContextMenu ZoneMenu(Zone z, FrameworkElement target)
         {
             var menu = new ContextMenu();
+            if (z.IsWidget)
+            {
+                WidgetSettings(menu,z,Window.GetWindow(target));
+                if (z.Kind=="note")
+                    View.Menu(menu,"把便签转为待办",delegate { ShareText(target,z.Text,true); }).IsEnabled=!String.IsNullOrWhiteSpace(z.Text);
+                if (menu.Items.Count>0 && !(menu.Items[menu.Items.Count-1] is Separator)) menu.Items.Add(new Separator());
+            }
             View.Menu(menu, "重命名", delegate { EditZone(z); });
             View.Menu(menu, z.Locked ? "解锁位置" : "锁定位置", delegate { Change(delegate { bool next=!z.Locked; foreach (var part in z.DrawerId==null ? Model.Members(z) : Model.Drawer(z)) part.Locked=next; }); });
             View.Menu(menu, (z.Fold ? "展开" : "折叠") + (z.IsWidget ? "组件" : "分区"), delegate { ToggleFold(z); });
@@ -375,11 +382,10 @@ namespace LingxiDesk
                 DrawerMenu(menu,z);
             }
             else StackMenu(menu,z);
-            AddThemeMenu(menu, z);
-            LocalAppearance(menu,z);
-            View.Menu(menu,"摆放模式 · 对齐辅助线",delegate { Change(delegate { Model.AlignPanels=!Model.AlignPanels; }); },Model.AlignPanels);
-            if (z.IsWidget) WidgetSettings(menu,z,Window.GetWindow(target));
-            var colors = View.Menu(menu, z.IsWidget ? "组件颜色" : "分区颜色", null);
+            var appearance=View.Menu(menu,"外观",null);
+            AddThemeMenu(appearance,z);
+            LocalAppearance(appearance,z);
+            var colors = View.Menu(appearance, z.IsWidget ? "组件颜色" : "分区颜色", null);
             for (int j = 0; j < View.Labels.Length; j++)
             {
                 int k = j;
@@ -389,8 +395,6 @@ namespace LingxiDesk
             menu.Items.Add(new Separator());
             if (z.IsWidget)
             {
-                if (z.Kind=="note")
-                    View.Menu(menu,"把便签转为待办",delegate { ShareText(target,z.Text,true); }).IsEnabled=!String.IsNullOrWhiteSpace(z.Text);
                 View.Menu(menu, "添加组件", OpenWidgets);
                 View.Menu(menu, "移除组件", delegate { HideWidget(z); });
             }

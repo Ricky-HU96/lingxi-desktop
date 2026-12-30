@@ -71,7 +71,15 @@ namespace LingxiDesk
         internal static FrameworkElement Gallery(DeskController c)
         {
             var shell = new StackPanel { Margin = new Thickness(6,0,6,6) };
-            shell.Children.Add(Buttons(c,Tools.Concat(Library).Concat(Basic).ToArray()));
+            Action<string,string[]> section=delegate(string label,string[] kinds) {
+                var heading=View.Text(label,13,View.Muted,true);
+                heading.Margin=new Thickness(1,0,0,6);
+                shell.Children.Add(heading);
+                shell.Children.Add(Buttons(c,kinds.Select(Get).ToArray()));
+            };
+            section("日常生活",new [] { "weather","clock","calendar","parcel" });
+            section("效率工具",new [] { "note","todo","search","ocr" });
+            section("灵犀服务  ·  需连接灵犀",new [] { "chat","knowledge","progress","photos" });
             var line = new DockPanel();
             var removed = c.Model.Widgets.Where(w=>w.Archived && Known(w.Kind)).ToList();
             if (removed.Count > 0)

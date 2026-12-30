@@ -203,7 +203,7 @@ namespace LingxiDesk
             using (var desk=new DeskController(folder,source,new LingxiClient(()=>mock)))
             {
                 desk.Accept(items,true);
-                Check(desk.Model.FormatVersion==11 && File.ReadAllText(file+".v051")==old && desk.Model.WidgetTheme=="linen",
+                Check(desk.Model.FormatVersion==12 && File.ReadAllText(file+".v051")==old && desk.Model.WidgetTheme=="linen",
                     "修订版布局迁移或备份");
                 Rules(desk,output,items);
                 var previous=SynchronizationContext.Current;

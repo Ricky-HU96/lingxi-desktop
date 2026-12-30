@@ -33,7 +33,7 @@ namespace LingxiDesk
         public List<ParcelItem> Parcels = new List<ParcelItem>();
         internal int ContentRevision;
         public bool Clock12, ClockSeconds, NoSecondHand, HideDone;
-        public bool FollowAgenda;
+        public bool FollowAgenda, PublicAgenda;
         public int NoteSize = 14;
         public WeatherCity City;
         public WeatherReport Forecast;
@@ -290,7 +290,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 10 && !File.Exists(file + ".v063"))
+                        if (result.FormatVersion == 11 && !File.Exists(file + ".v064"))
+                            File.Copy(path,file + ".v064",false);
+                        else if (result.FormatVersion == 10 && !File.Exists(file + ".v063"))
                             File.Copy(path,file + ".v063",false);
                         else if (result.FormatVersion == 9 && !File.Exists(file + ".v062"))
                             File.Copy(path,file + ".v062",false);
@@ -328,7 +330,7 @@ namespace LingxiDesk
         internal void Save(Layout model,bool purge=false)
         {
             model.Validate();
-            model.FormatVersion = 11;
+            model.FormatVersion = 12;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

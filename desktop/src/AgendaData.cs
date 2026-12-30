@@ -19,6 +19,7 @@ namespace LingxiDesk
         internal const string ChinaWork="https://raw.githubusercontent.com/lanceliao/china-holiday-calender/master/holidayCal-CO.ics";
         internal const string Milan="https://www.officeholidays.com/ics/italy/milan";
         const string Key=@"SOFTWARE\Windhawk\Engine\Mods\local@agenda-in-calendar-view-native-lunar";
+        const string PublicKey=@"SOFTWARE\Windhawk\Engine\Mods\agenda-in-calendar-view";
         const int Limit=4*1024*1024;
         internal readonly List<AgendaEvent> Events=new List<AgendaEvent>();
         internal bool Available;
@@ -26,11 +27,11 @@ namespace LingxiDesk
         internal int RefreshMinutes=60;
         internal bool HideCompleted;
         internal DateTime Updated;
-        internal static bool Installed()
+        internal static bool Installed(bool usePublic=false)
         {
             try
             {
-                using (var mod=Registry.LocalMachine.OpenSubKey(Key))
+                using (var mod=Registry.LocalMachine.OpenSubKey(usePublic ? PublicKey : Key))
                 using (var options=mod==null ? null : mod.OpenSubKey("Settings"))
                     return options!=null && Convert.ToInt32(mod.GetValue("Disabled",0))==0;
             }
@@ -55,11 +56,31 @@ namespace LingxiDesk
                 Frequency=yearly ? "YEARLY" : "",AllDay=true,Color=color,Anniversary=true });
         }
 
-        internal static async Task<AgendaData> Read(CancellationToken token)
+        internal List<KeyValuePair<string,string>> Sources(Func<string,string> get,bool usePublic)
+        {
+            var sources=new List<KeyValuePair<string,string>>();
+            for (int i=0;!usePublic && i<256;i++)
+            {
+                string key="customAnniversaries["+i+"].";
+                Anniversary(Events,get(key+"name"),get(key+"date"),get(key+"colour"));
+            }
+            for (int i=0;i<32;i++)
+            {
+                string key="icsPath["+i+"]";
+                string path=get(key+".path");
+                if (path.Length==0) path=get(key);
+                if (path.Length>0) sources.Add(new KeyValuePair<string,string>(path,get(key+".colour")));
+            }
+            if (sources.Count==0 && get("icsPath").Length>0)
+                sources.Add(new KeyValuePair<string,string>(get("icsPath"),"default"));
+            return sources;
+        }
+
+        internal static async Task<AgendaData> Read(CancellationToken token,bool usePublic)
         {
             var result=new AgendaData();
-            var sources=new List<KeyValuePair<string,string>>();
-            using (var mod=Registry.LocalMachine.OpenSubKey(Key))
+            List<KeyValuePair<string,string>> sources;
+            using (var mod=Registry.LocalMachine.OpenSubKey(usePublic ? PublicKey : Key))
             using (var options=mod==null ? null : mod.OpenSubKey("Settings"))
             {
                 if (options==null || Convert.ToInt32(mod.GetValue("Disabled",0))!=0) return result;
@@ -67,26 +88,13 @@ namespace LingxiDesk
                 result.RefreshMinutes=Math.Max(1,Convert.ToInt32(options.GetValue("minFetchInterval",60)));
                 result.HideCompleted=Convert.ToInt32(options.GetValue("hideCompletedEvents",0))!=0;
                 Func<string,string> get=key=>(options.GetValue(key,"",RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "").Trim();
-                for (int i=0;i<256;i++)
-                {
-                    string key="customAnniversaries["+i+"].";
-                    Anniversary(result.Events,get(key+"name"),get(key+"date"),get(key+"colour"));
-                }
-                for (int i=0;i<32;i++)
-                {
-                    string key="icsPath["+i+"]";
-                    string path=get(key+".path");
-                    if (path.Length==0) path=get(key);
-                    if (path.Length>0) sources.Add(new KeyValuePair<string,string>(path,get(key+".colour")));
-                }
-                if (sources.Count==0 && get("icsPath").Length>0)
-                    sources.Add(new KeyValuePair<string,string>(get("icsPath"),"default"));
+                sources=result.Sources(get,usePublic);
             }
             using (var http=new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false,
                 UseDefaultCredentials=false, AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate })
                 { Timeout=TimeSpan.FromSeconds(16),MaxResponseContentBufferSize=Limit })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.4");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.5");
                 for (int i=0;i<sources.Count;i+=5)
                 {
                     token.ThrowIfCancellationRequested();

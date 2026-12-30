@@ -43,15 +43,17 @@ namespace LingxiDesk
   </Grid>
 </ControlTemplate>");
 
-        internal static void Apply(ScrollViewer viewer, bool dark, bool reserveCorner, bool outline)
+        internal static void Apply(FrameworkElement viewer, bool dark, bool reserveCorner, bool outline)
         {
             var style = new Style(typeof(ScrollBar));
-            style.Setters.Add(new Setter(FrameworkElement.WidthProperty,13.0));
-            style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty,0.0));
-            style.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(0,0,0,reserveCorner ? 12 : 0)));
-            style.Setters.Add(new Setter(Control.ForegroundProperty,View.Brush(dark ? "#F1F7FF" : "#344E6A")));
-            style.Setters.Add(new Setter(Control.BackgroundProperty,View.Brush(dark ? "#12243B" : "#FFFFFF",outline ? .9 : 0)));
-            style.Setters.Add(new Setter(Control.TemplateProperty,Skin));
+            var vertical=new Trigger { Property=ScrollBar.OrientationProperty, Value=Orientation.Vertical };
+            vertical.Setters.Add(new Setter(FrameworkElement.WidthProperty,13.0));
+            vertical.Setters.Add(new Setter(FrameworkElement.MinWidthProperty,0.0));
+            vertical.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(0,0,0,reserveCorner ? 12 : 0)));
+            vertical.Setters.Add(new Setter(Control.ForegroundProperty,View.Brush(dark ? "#F1F7FF" : "#344E6A")));
+            vertical.Setters.Add(new Setter(Control.BackgroundProperty,View.Brush(dark ? "#12243B" : "#FFFFFF",outline ? .9 : 0)));
+            vertical.Setters.Add(new Setter(Control.TemplateProperty,Skin));
+            style.Triggers.Add(vertical);
             style.Setters.Add(new EventSetter(Mouse.MouseEnterEvent,new MouseEventHandler(
                 delegate(object sender, MouseEventArgs e) { Highlight((ScrollBar)sender,true); })));
             style.Setters.Add(new EventSetter(Mouse.MouseLeaveEvent,new MouseEventHandler(
@@ -66,6 +68,7 @@ namespace LingxiDesk
 
         static void Highlight(ScrollBar bar,bool hover)
         {
+            if (bar.Orientation!=Orientation.Vertical || bar.Template==null) return;
             var thumb = bar.Template.FindName("Grip",bar) as Thumb;
             if (thumb == null) return;
             bool wide = hover || thumb.IsDragging;

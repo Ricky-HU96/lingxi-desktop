@@ -190,7 +190,7 @@ namespace LingxiDesk
             }
         }
 
-        void LocalAppearance(ContextMenu menu,Zone z)
+        void LocalAppearance(ItemsControl menu,Zone z)
         {
             string follow=z.IsWidget ? "跟随组件设置" : "跟随分区设置";
             var alpha=View.Menu(menu,"背景不透明度",null);

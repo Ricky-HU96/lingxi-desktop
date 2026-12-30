@@ -186,7 +186,7 @@ namespace LingxiDesk
             // 图标刷新时保留便签和待办的输入焦点、选区以及未完成的输入法组合。
             string style = String.Join("|", z.Kind, z.Tint, z.Locked, z.Fold, controller.Model.Alpha(z),controller.Model.Ink(z),z.StackId,controller.Model.Members(z).Count,
                 Appearance.For(controller.Model,z).Id, z.ContentRevision,
-                z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.FollowAgenda, z.Title);
+                z.Clock12, z.ClockSeconds, z.NoSecondHand, z.NoteSize, z.HideDone, z.FollowAgenda,z.PublicAgenda, z.Title);
             if (z.StackHidden) CloseOverview();
             if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
             CloseOverview();
@@ -232,27 +232,8 @@ namespace LingxiDesk
                 if (!modifying && Keyboard.Modifiers==ModifierKeys.None && controller.TurnStack(zone,args.Delta))
                     args.Handled=true;
             };
-            bool pressed=false;
-            Point start=new Point();
-            header.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
-                // 按钮会处理自身的按下事件，只有空白、图标和标题文字进入这里。
-                if (modifying || e.LeftButton!=MouseButtonState.Pressed) return;
-                if (zone.IsWidget && e.ClickCount==2) { controller.ToggleFold(zone); e.Handled=true; return; }
-                start=e.GetPosition(this);
-                pressed=header.CaptureMouse();
-                e.Handled=true;
-            };
-            header.LostMouseCapture+=delegate { pressed=false; };
-            header.MouseLeftButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
-                if (!pressed) return;
-                pressed=false; header.ReleaseMouseCapture();
-                if (!zone.IsWidget && header.IsMouseOver) controller.ToggleFold(zone);
-                e.Handled=true;
-            };
-            header.MouseMove+=delegate(object sender,MouseEventArgs e) {
-                if (!pressed || e.LeftButton!=MouseButtonState.Pressed ||
-                    (e.GetPosition(this)-start).Length<5) return;
-                pressed=false; header.ReleaseMouseCapture();
+            ZoneCard.BindPress(header,zone,delegate { if (!modifying) controller.ToggleFold(zone); },delegate {
+                if (modifying) return;
                 if (zone.Locked) return;
                 FinishMotion();
                 double left=Left,top=Top;
@@ -278,7 +259,7 @@ namespace LingxiDesk
                         else { controller.Remember(); Record(); }
                     }
                 }
-            };
+            });
         }
 
         internal Thumb Gripper()
@@ -304,6 +285,41 @@ namespace LingxiDesk
         // 进程内按标识整理，外部拖放仅匹配已知桌面路径。
         internal static readonly string Transfer = "LingxiDesk." + Guid.NewGuid().ToString("N");
 
+        // 在鼠标抬起时判断单击。拖动、取消捕获及标题栏内的按钮不触发收放。
+        internal static void BindPress(Border header,Zone zone,Action tap,Action drag)
+        {
+            bool pressed=false;
+            Point start=new Point();
+            header.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
+                if (e.LeftButton!=MouseButtonState.Pressed) return;
+                if (zone.IsWidget && e.ClickCount==2) { e.Handled=true; return; }
+                start=e.GetPosition(header);
+                pressed=header.CaptureMouse();
+                e.Handled=true;
+            };
+            header.LostMouseCapture+=delegate { pressed=false; };
+            header.MouseLeftButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
+                if (!pressed) return;
+                pressed=false;
+                bool click=IsTitleTap(start,e.GetPosition(header),header.RenderSize);
+                header.ReleaseMouseCapture();
+                if (click) tap();
+                e.Handled=true;
+            };
+            header.MouseMove+=delegate(object sender,MouseEventArgs e) {
+                if (!pressed || e.LeftButton!=MouseButtonState.Pressed ||
+                    (e.GetPosition(header)-start).Length<5) return;
+                pressed=false;
+                header.ReleaseMouseCapture();
+                if (drag!=null) drag();
+            };
+        }
+
+        internal static bool IsTitleTap(Point start,Point end,Size size)
+        {
+            return (end-start).Length<5 && new Rect(size).Contains(end);
+        }
+
         internal static Border Build(DeskController c, Zone z, ZoneWindow host)
         {
             bool desktop = host != null;
@@ -317,6 +333,7 @@ namespace LingxiDesk
             var grid = new Grid();
             surface.Child = grid;
             WidgetPalette.Install(surface,theme);
+            if (z.IsWidget) GlassScroll.Apply(surface,theme.Dark,desktop && !z.Locked,opacity<=.4);
             if (theme.Glass) GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
             string ink=c.Model.Ink(z);
             Action<double> contrast=null;
@@ -344,11 +361,17 @@ namespace LingxiDesk
             var fold = View.Tool(folded ? "\uE70D" : "\uE70E", folded ? "展开" : "折叠",
                 delegate { c.ToggleFold(z); });
             View.Docked(header, fold, Dock.Right);
-            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop ? (z.IsWidget ? "拖动标题移动或叠放，双击折叠" : "单击折叠或展开，拖动可移动分区") : z.Title };
+            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop ? (z.IsWidget ? "单击折叠或展开，拖动可移动或叠放" : "单击折叠或展开，拖动可移动分区") : z.Title };
             if (desktop)
             {
                 title.Cursor = z.Locked ? Cursors.Arrow : Cursors.SizeAll;
                 host.BindTitle(top);
+            }
+            else
+            {
+                title.Cursor=Cursors.Hand;
+                title.ToolTip=z.Title+" · 单击折叠或展开";
+                BindPress(top,z,delegate { c.ToggleFold(z); },null);
             }
             string glyph = z.IsWidget ? WidgetCatalog.Get(z.Kind).Icon : "\uE8B7";
             var emblem=View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, View.Colors[z.Tint]));
