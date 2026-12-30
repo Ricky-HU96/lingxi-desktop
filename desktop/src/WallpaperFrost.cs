@@ -42,6 +42,31 @@ namespace LingxiDesk
         static extern bool GetWindowRect(IntPtr hwnd,out Bounds box);
 
         static DrawingGroup cache;
+        static readonly Dictionary<int,DrawingGroup> levels=new Dictionary<int,DrawingGroup>();
+        static readonly HashSet<int> building=new HashSet<int>();
+
+        internal static int Radius(double opacity) { return (int)Math.Round(opacity*10); }
+
+        // 每档只在首次使用时生成一次。各卡片共享同一份缩图，原始图片不保留。
+        static async void Prepare(DrawingGroup original,int radius)
+        {
+            if (!building.Add(radius)) return;
+            DrawingGroup result=null;
+            try
+            {
+                result=await Task.Run(delegate {
+                    var group=new DrawingGroup();
+                    foreach (ImageDrawing part in original.Children)
+                        group.Children.Add(Blur((BitmapSource)part.ImageSource,part.Rect,radius));
+                    group.Freeze();
+                    return group;
+                });
+            }
+            catch (Exception) { result=original; }
+            finally { building.Remove(radius); }
+            if (cache==original) levels[radius]=result;
+            if (Changed!=null) Changed();
+        }
         static event Action Changed;
         static bool ready,pending,retry;
 
@@ -70,7 +95,7 @@ namespace LingxiDesk
             return count==0 ? .2126*color.R+.7152*color.G+.0722*color.B : sum/count;
         }
 
-        internal static void Attach(ZoneWindow window,Border layer,bool paint,Action<double> contrast)
+        internal static void Attach(ZoneWindow window,Border layer,double opacity,Action<double> contrast)
         {
             var brush=new DrawingBrush { ViewboxUnits=BrushMappingMode.Absolute, Stretch=Stretch.Fill };
             HwndSource source=null;
@@ -78,11 +103,18 @@ namespace LingxiDesk
                 Bounds rect;
                 if (source==null || source.IsDisposed || !GetWindowRect(source.Handle,out rect) ||
                     rect.Right<=rect.Left || rect.Bottom<=rect.Top) return;
-                if (paint)
+                if (opacity>0)
                 {
                     brush.Viewbox=rect.Area;
-                    brush.Drawing=cache;
-                    layer.Background=cache==null ? null : brush;
+                    DrawingGroup soft;
+                    int radius=Radius(opacity);
+                    if (cache!=null && levels.TryGetValue(radius,out soft))
+                    { brush.Drawing=soft; layer.Background=brush; }
+                    else
+                    {
+                        layer.Background=null;
+                        if (cache!=null) Prepare(cache,radius);
+                    }
                 }
                 if (contrast!=null) contrast(Brightness(cache,rect.Area));
             };
@@ -106,7 +138,7 @@ namespace LingxiDesk
                 Changed-=align;
                 // 切换布局会先卸下旧卡片再加载新卡片，等本次刷新完毕再清掉共享缓存。
                 layer.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(delegate {
-                    if (Changed==null) { cache=null; ready=false; }
+                    if (Changed==null) { cache=null; levels.Clear(); ready=false; }
                 }));
             };
         }
@@ -129,9 +161,9 @@ namespace LingxiDesk
                     await Task.Delay(180);
                     retry=false;
                     var blurred=await Task.Run((Func<DrawingGroup>)ReadLocal);
-                    if (Changed==null) { cache=null; ready=false; return; }
+                    if (Changed==null) { cache=null; levels.Clear(); ready=false; return; }
                     if (retry) continue;
-                    cache=blurred;
+                    levels.Clear(); cache=blurred;
                     ready=true;
                     Changed();
                 } while (retry);
@@ -203,7 +235,7 @@ namespace LingxiDesk
                 var picture=decoder.Frames[0];
                 if (picture.PixelWidth>16384 || picture.PixelHeight>16384 ||
                     (long)picture.PixelWidth*picture.PixelHeight>40000000) return null;
-                return Soften(picture,screen,all,position,background);
+                return Soften(picture,screen,all,position,background,0);
             }
         }
 
@@ -219,7 +251,7 @@ namespace LingxiDesk
         }
 
         // 先按系统填充方式缩至四分之一，再沿横纵方向分别做两遍滑动平均。
-        internal static ImageDrawing Soften(BitmapSource original,Rect screen,Rect all,int mode,uint background)
+        internal static ImageDrawing Soften(BitmapSource original,Rect screen,Rect all,int mode,uint background,int radius=5)
         {
             var photo=new ImageBrush(original) { Stretch=Stretch.Fill,ViewportUnits=BrushMappingMode.Absolute,
                 TileMode=mode==1 ? TileMode.Tile : TileMode.None,
@@ -238,11 +270,16 @@ namespace LingxiDesk
             }
             var reduced=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
             reduced.Render(canvas);
+            return Blur(reduced,screen,radius);
+        }
+
+        internal static ImageDrawing Blur(BitmapSource reduced,Rect screen,int radius)
+        {
+            int w=reduced.PixelWidth,h=reduced.PixelHeight;
             var pixels=new byte[w*h*4];
             reduced.CopyPixels(pixels,w*4,0);
             var temp=new byte[pixels.Length];
-            int radius=Math.Max(3,(int)Math.Round(21*scale));
-            for (int pass=0;pass<2;pass++)
+            for (int pass=0;radius>0 && pass<2;pass++)
             {
                 Sweep(pixels,temp,w,h,radius);
                 Sweep(temp,pixels,h,w,radius);

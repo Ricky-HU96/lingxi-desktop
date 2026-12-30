@@ -76,6 +76,13 @@ namespace LingxiDesk.Setup
                     else SetupEngine.SelfTest();
                     return 0;
                 }
+                if (args.Length==1 && args[0]=="--auto-update")
+                {
+                    var automatic=new SetupEngine();
+                    automatic.AutoUpgrade();
+                    Process.Start(new ProcessStartInfo(automatic.App) { WorkingDirectory=automatic.Root,UseShellExecute=false });
+                    return 0;
+                }
                 if (!preview && args.Length != 0) return 2;
 #endif
                 var engine = new SetupEngine();
@@ -130,10 +137,30 @@ namespace LingxiDesk.Setup
             if (Remove) launch.Visibility = Visibility.Collapsed;
             confirm.Content = "确认" + action;
             cancel.Click += delegate { window.Close(); };
-            confirm.Click += delegate
+            bool exiting=false;
+            window.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e) { if (exiting) e.Cancel=true; };
+            confirm.Click += async delegate
             {
                 confirm.IsEnabled = false;
-                try { engine.Apply(Remove); }
+                try
+                {
+                    if (upgrade && !preview && engine.AppRunning())
+                    {
+                        if (MessageBox.Show(window,"更新需要退出灵犀桌面。是否现在退出应用并开始更新？\n\n选择「是」会保存布局并正常退出，选择「否」将暂停更新。",
+                            "退出并更新",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
+                        {
+                            heading.Text="更新已暂停";
+                            confirm.Content="继续更新";
+                            confirm.IsEnabled=true;
+                            return;
+                        }
+                        heading.Text="正在退出灵犀桌面…";
+                        exiting=true; cancel.IsEnabled=false;
+                        try { await System.Threading.Tasks.Task.Run((Action)engine.ExitForUpgrade); }
+                        finally { exiting=false; cancel.IsEnabled=true; heading.Text=window.Title; }
+                    }
+                    engine.Apply(Remove);
+                }
                 catch (Exception ex)
                 {
                     MessageBox.Show(window, ex.Message, action + "未完成", MessageBoxButton.OK, MessageBoxImage.Warning);

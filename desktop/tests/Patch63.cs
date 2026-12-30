@@ -95,7 +95,7 @@ namespace LingxiDesk
                 c.Accept(items,true);
                 var m=c.Model;
                 Check(Find(c.ItemOptions(items[0],m.Category("应用")),"系统右键菜单…")!=null,"缺少系统菜单入口");
-                Check(File.ReadAllText(file+".v062")==old && m.FormatVersion==12,"旧版升级");
+                Check(File.ReadAllText(file+".v062")==old && m.FormatVersion==13,"旧版升级");
                 var a=m.Category("应用"); a.Title="常用软件";
                 var b=m.Create("其他软件"); m.MoveMany(items.Skip(24).Select(t=>t.Id),b.Key,null);
                 var w=m.AddWidget("note"); var second=m.AddWidget("note");

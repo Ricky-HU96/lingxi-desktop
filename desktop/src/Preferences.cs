@@ -18,7 +18,7 @@ namespace LingxiDesk
         internal ContextMenu OpacityChoices(bool widgets)
         {
             var menu=new ContextMenu();
-            foreach (int value in new [] { 10,20,30,40,55,75,91,100 })
+            foreach (int value in new [] { 0,10,20,30,40,55,75,91,100 })
             {
                 int v=value;
                 View.Menu(menu,v+"%",delegate { c.Change(delegate {
@@ -93,12 +93,11 @@ namespace LingxiDesk
 
         internal FrameworkElement SettingsContent(Window window,int initial)
         {
-            string[] names={ "桌面分区","桌面组件","摆放布局","使用帮助" };
-            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE897" };
+            string[] names={ "桌面分区","桌面组件","摆放布局" };
+            string[] icons={ "\uE8B7","\uECAA","\uE8A9" };
             string[] subtitles={ "统一设置分区。单独调整请打开分区的「…」→「外观」。",
                 "统一设置组件。单独调整请打开组件的「…」→「外观」。",
-                "分区和组件共用。位置已锁定的项目不会参与重新排列。",
-                "第一次使用时，可以先在整理面板预览桌面。" };
+                "分区和组件共用。位置已锁定的项目不会参与重新排列。" };
             var root=new DockPanel { Background=View.Brush("#FFFFFF") };
             var rail=new StackPanel { Width=156, Background=View.Brush(View.Paper) };
             var heading=View.Text("设置",21,View.Ink,true);
@@ -156,7 +155,7 @@ namespace LingxiDesk
                 var theme=Appearance.All.FirstOrDefault(a=>a.Id==m.StyleId(widgets)) ?? Appearance.All[0];
                 Setting(page,"主题","更换会覆盖这类项目单独设置的主题。",
                     Choice(theme.Name,delegate { var menu=new ContextMenu(); c.FillThemes(menu,null,widgets); return menu; },refresh));
-                Setting(page,"背景不透明度","数值越小，透出的壁纸越多。",Choice(m.Alpha(widgets)+"%",()=>OpacityChoices(widgets),refresh));
+                Setting(page,"背景不透明度","液态玻璃随数值增加磨砂。0% 仅保留轮廓和内容。",Choice(m.Alpha(widgets)+"%",()=>OpacityChoices(widgets),refresh));
                 Setting(page,"低不透明度文字","背景不透明度为 55% 或更低时生效。",
                     Choice(ink=="light" ? "浅色文字" : ink=="dark" ? "深色文字" : "自动适应壁纸",()=>InkChoices(widgets),refresh));
                 if (!widgets)
@@ -179,16 +178,36 @@ namespace LingxiDesk
                     View.Button("管理模板",null,delegate { c.PresetMenu(page); refresh(); }));
                 Setting(page,"重新排列",c.WidgetsOnly ? "将未锁定的组件放回主屏幕。" : "将未锁定的分区与组件放回主屏幕。",
                     View.Button("重新排列",null,delegate { c.Arrange(); Status("已将未锁定的项目排回主屏幕。"); window.Close(); }));
-                Setting(page,"抽屉与叠放","分区「…」可将多个分区组成纵向抽屉。把一个组件拖到另一个上面，最多可叠放 9 个。");
+                Setting(page,"抽屉与叠放","拖动独立分区覆盖另一分区即可组成抽屉。把一个组件拖到另一个上面，最多可叠放 9 个。");
             }
-            else
-            {
-                Setting(page,"整理图标","在「桌面分区」点「一键分类」或「新建分区」，检查预览后点「启用桌面整理」。移出分区的图标会回到「未分类」，空时自动隐藏。");
-                Setting(page,"只想用组件","到「组件中心」点卡片添加，再选「仅显示组件」保留系统图标。只有「灵犀服务」一组必须连接灵犀。");
-                Setting(page,"操作桌面卡片","单击标题折叠或展开，拖动标题移动。叠放后在标题栏滚动可切换，点序号可选卡，在正文滚动可浏览内容。");
-                Setting(page,"批量移动与右键","按住 Ctrl 多选、Shift 连选，Ctrl+A 全选本区，Esc 取消。拖动已选图标可一起移动，Shift 加右键打开系统菜单。");
-                Setting(page,"撤销与还原","整理面板按 Ctrl+Z 撤销。点「还原系统桌面」或退出可恢复系统图标，保留布局和组件内容。");
-            }
+        }
+
+        void Help()
+        {
+            var window=DeskController.ServiceWindow(this,"灵犀桌面 · 使用帮助",610,602);
+            window.Content=HelpContent(window);
+            window.ShowDialog();
+        }
+
+        internal static FrameworkElement HelpContent(Window window)
+        {
+            var root=new DockPanel { Background=View.Brush("#FFFFFF"),Margin=new Thickness(26,20,22,14) };
+            var foot=new DockPanel { Margin=new Thickness(0,10,0,0) };
+            View.Docked(foot,View.Button("知道了",null,delegate { window.Close(); },true),Dock.Right);
+            foot.Children.Add(View.Button("月历日程接入教程",null,delegate { DeskController.AgendaGuide(window); },false,true));
+            View.Docked(root,foot,Dock.Bottom);
+            var page=new StackPanel { Margin=new Thickness(0,0,6,0) };
+            root.Children.Add(new ScrollViewer { Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
+            page.Children.Add(View.Text("使用帮助",21,View.Ink,true));
+            Setting(page,"整理图标","在「桌面分区」点「一键分类」或「新建分区」，检查预览后点「启用桌面整理」。移出分区的图标会回到「未分类」，空时自动隐藏。");
+            Setting(page,"只想用组件","到「组件中心」点卡片添加，再选「仅显示组件」保留系统图标。只有「灵犀服务」一组必须连接灵犀。");
+            Setting(page,"操作桌面卡片","单击普通卡片标题收放，拖动标题移动。叠放后在标题栏滚动可切换，点序号可选卡，在正文滚动可浏览内容。");
+            Setting(page,"全盘快搜","输入文件名、文件夹名或 *.pdf 搜索本机，右键定位。点箭头收放，折叠后仍能输入。拖动放大镜图标可移动。");
+            Setting(page,"组成抽屉","将独立分区拖到另一分区上，覆盖较小一方至少一半，松手后插到它下方。按住 Alt 可只移动。「… → 抽屉模式」可移出。");
+            Setting(page,"批量移动与右键","按住 Ctrl 多选、Shift 连选，Ctrl+A 全选本区，Esc 取消。拖动已选图标可一起移动，Shift 加右键打开系统菜单。");
+            Setting(page,"撤销与还原","整理面板按 Ctrl+Z 撤销。点「还原系统桌面」或退出可恢复系统图标，保留布局和组件内容。");
+            Setting(page,"获取新版","在主面板右下角或托盘菜单打开「关于软件」，点「检查更新」。");
+            return root;
         }
     }
 }

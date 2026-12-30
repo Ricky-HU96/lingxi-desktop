@@ -54,6 +54,18 @@ namespace LingxiDesk
             resources[FieldKey]=View.Brush(field);
         }
 
+        internal static void LightPopup(FrameworkElement panel)
+        {
+            panel.Resources.MergedDictionaries.Add(Plain);
+        }
+
+        internal static void ClearBackgrounds(FrameworkElement card)
+        {
+            card.Resources[FieldKey]=Brushes.Transparent;
+            card.Resources[InsetKey]=Brushes.Transparent;
+            card.Resources[ButtonKey]=Brushes.Transparent;
+        }
+
         internal static void Install(FrameworkElement card,Appearance theme)
         {
             if (theme.Dark) card.Resources.MergedDictionaries.Add(Dark);

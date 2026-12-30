@@ -225,19 +225,26 @@ namespace LingxiDesk
             controller.SaveLater();
         }
 
-        internal void BindTitle(Border header)
+        internal void BindTitle(Border header,TextBlock heading)
         {
             TitleBar=header;
             header.PreviewMouseWheel+=delegate(object sender,MouseWheelEventArgs args) {
                 if (!modifying && Keyboard.Modifiers==ModifierKeys.None && controller.TurnStack(zone,args.Delta))
                     args.Handled=true;
             };
-            ZoneCard.BindPress(header,zone,delegate { if (!modifying) controller.ToggleFold(zone); },delegate {
+            ZoneCard.BindPress(header,zone,delegate { if (!modifying && zone.Kind!="search") controller.ToggleFold(zone); },delegate {
                 if (modifying) return;
                 if (zone.Locked) return;
                 FinishMotion();
                 double left=Left,top=Top;
                 modifying=true;
+                string original=heading.Text;
+                EventHandler preview=delegate {
+                    var target=(Keyboard.Modifiers & ModifierKeys.Alt)!=0 ? null :
+                        controller.DrawerTarget(zone,new Rect(Left,Top,Width,Height),DropPoint());
+                    heading.Text=target==null ? original : "松开加入「"+target.Title+"」下方";
+                };
+                if (!zone.IsWidget && zone.DrawerId==null) LocationChanged+=preview;
                 try
                 {
                     using (var guides=controller.Model.AlignPanels ? new AlignmentGuides(handle,controller,zone) : null)
@@ -246,20 +253,37 @@ namespace LingxiDesk
                 catch (InvalidOperationException) { }
                 finally
                 {
+                    LocationChanged-=preview;
+                    heading.Text=original;
                     modifying=false;
                     if (left!=Left || top!=Top)
                     {
-                        bool full;
-                        if (controller.StackAt(zone,new Rect(Left,Top,Width,Height),out full)) controller.Update();
-                        else if (full)
-                        {
-                            Position();
-                            View.Notice("每组最多叠放 9 个组件。合并会超出上限，已回到原位。");
-                        }
-                        else { controller.Remember(); Record(); }
+                        FinishDrop();
                     }
                 }
             });
+        }
+
+        Point DropPoint()
+        {
+            var pointer=Mouse.GetPosition(this);
+            pointer.Offset(Left,Top);
+            return pointer;
+        }
+
+        void FinishDrop()
+        {
+            var drop=new Rect(Left,Top,Width,Height);
+            if (!zone.IsWidget && (Keyboard.Modifiers & ModifierKeys.Alt)==0 &&
+                controller.DropDrawer(zone,drop,DropPoint())) return;
+            bool full;
+            if (controller.StackAt(zone,drop,out full)) controller.Update();
+            else if (full)
+            {
+                Position();
+                View.Notice("每组最多叠放 9 个组件。合并会超出上限，已回到原位。");
+            }
+            else { controller.Remember(); Record(); }
         }
 
         internal Thumb Gripper()
@@ -335,6 +359,15 @@ namespace LingxiDesk
             WidgetPalette.Install(surface,theme);
             if (z.IsWidget) GlassScroll.Apply(surface,theme.Dark,desktop && !z.Locked,opacity<=.4);
             if (theme.Glass) GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
+            if (opacity==0)
+            {
+                WidgetPalette.ClearBackgrounds(surface);
+                surface.BorderBrush=View.Brush("#97607992");
+                // 分层窗口会把完全透明像素的点击交给壁纸。仅在桌面保留最低可命中透明度。
+                if (desktop) surface.Background=View.Brush("#01000000");
+                grid.Children.Add(new Border { CornerRadius=new CornerRadius(surface.CornerRadius.TopLeft-1),
+                    BorderBrush=View.Brush("#90FFFFFF"), BorderThickness=new Thickness(1),IsHitTestVisible=false });
+            }
             string ink=c.Model.Ink(z);
             Action<double> contrast=null;
             if (opacity<=.55)
@@ -345,9 +378,10 @@ namespace LingxiDesk
             }
             if (desktop && c.TestFolder==null && !SystemParameters.HighContrast && (theme.Glass || contrast!=null))
             {
-                var layer=theme.Glass ? GlassSurface.Backdrop(surface) : surface;
-                if (theme.Glass) layer.Opacity=.35+.65*opacity;
-                WallpaperFrost.Attach(host,layer,theme.Glass,contrast);
+                bool frost=theme.Glass && opacity>0;
+                var layer=frost ? GlassSurface.Backdrop(surface) : surface;
+                if (frost) layer.Opacity=Math.Sqrt(opacity);
+                WallpaperFrost.Attach(host,layer,frost ? opacity : 0,contrast);
             }
             var dock = new DockPanel();
             grid.Children.Add(dock);
@@ -361,17 +395,21 @@ namespace LingxiDesk
             var fold = View.Tool(folded ? "\uE70D" : "\uE70E", folded ? "展开" : "折叠",
                 delegate { c.ToggleFold(z); });
             View.Docked(header, fold, Dock.Right);
-            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop ? (z.IsWidget ? "单击折叠或展开，拖动可移动或叠放" : "单击折叠或展开，拖动可移动分区") : z.Title };
+            var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop ? (z.IsWidget ? "单击折叠或展开，拖动可移动或叠放" : z.DrawerId==null ? "单击收放，拖到其他分区上组成抽屉，按住 Alt 只移动" : "单击收放，拖动移动整组抽屉") : z.Title };
             if (desktop)
             {
                 title.Cursor = z.Locked ? Cursors.Arrow : Cursors.SizeAll;
-                host.BindTitle(top);
             }
             else
             {
                 title.Cursor=Cursors.Hand;
                 title.ToolTip=z.Title+" · 单击折叠或展开";
-                BindPress(top,z,delegate { c.ToggleFold(z); },null);
+                if (z.Kind!="search") BindPress(top,z,delegate { c.ToggleFold(z); },null);
+            }
+            if (z.Kind=="search")
+            {
+                title.ToolTip=desktop ? "拖动标题或放大镜移动，点右侧箭头收放。折叠后仍可搜索。" : "点右侧箭头收放，折叠后仍可搜索";
+                if (!desktop) title.Cursor=Cursors.Arrow;
             }
             string glyph = z.IsWidget ? WidgetCatalog.Get(z.Kind).Icon : "\uE8B7";
             var emblem=View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, View.Colors[z.Tint]));
@@ -392,6 +430,7 @@ namespace LingxiDesk
                 else View.Docked(title,label,Dock.Right).Margin=new Thickness(5,0,4,0);
             }
             var heading=View.Text(caption, 14, View.Ink, true);
+            if (desktop) host.BindTitle(top,heading);
             GlassSurface.Protect(heading,theme,opacity);
             GlassSurface.Protect(emblem,theme,opacity);
             GlassSurface.Protect((TextBlock)((StackPanel)more.Content).Children[0],theme,opacity);
@@ -403,7 +442,8 @@ namespace LingxiDesk
                 heading.HorizontalAlignment=HorizontalAlignment.Left;
                 GlassSurface.Protect(count,theme,opacity);
             }
-            title.Children.Add(heading);
+            if (folded && z.Kind=="search") title.Children.Add(SearchCard.Compact(c));
+            else title.Children.Add(heading);
             header.Children.Add(title);
             if (folded || (!z.IsWidget && items.Count == 0))
             {

@@ -42,7 +42,8 @@ namespace LingxiDesk
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Text("0.6.5", 12, View.Muted);
+            var ver = View.Button("关于软件  ·  "+DeskUpdate.Current.ToString(3),null,c.About,false,true);
+            ver.ToolTip="查看版本和检查更新";
             View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
@@ -117,7 +118,7 @@ namespace LingxiDesk
             if (index >= 0) commands.Children.RemoveAt(index);
             connection = View.Button(c.Lingxi.Connected ? "灵犀已连接" : "连接灵犀", "\uE71B",
                 delegate { c.ConnectLingxi(this); });
-            connection.ToolTip = c.Lingxi.Connected ? c.Lingxi.Label : "按需连接本机或远程灵犀，桌面快搜和取字可独立使用";
+            connection.ToolTip = c.Lingxi.Connected ? c.Lingxi.Label : "按需连接本机或远程灵犀，全盘快搜和取字可独立使用";
             connection.Margin = new Thickness(0,0,7,5);
             connection.Padding = new Thickness(10,8,10,8);
             commands.Children.Insert(index >= 0 ? index : commands.Children.Count, connection);
@@ -189,7 +190,7 @@ namespace LingxiDesk
             commands.Children.Add(undo);
             if (!WidgetsPage) commands.Children.Add(View.Button("刷新", "\uE72C", delegate { Status("正在刷新…"); c.Read(true); }));
             commands.Children.Add(View.Button("设置","\uE713",delegate { Preferences(WidgetsPage ? 1 : 0); }));
-            commands.Children.Add(View.Button("使用帮助","\uE897",delegate { Preferences(3); },false,true));
+            commands.Children.Add(View.Button("使用帮助","\uE897",Help,false,true));
             foreach (Button button in commands.Children)
             {
                 button.Margin = new Thickness(0,0,7,5);
@@ -218,7 +219,7 @@ namespace LingxiDesk
             }
             UpdatePicks();
             Status(!String.IsNullOrEmpty(c.LastMessage) ? c.LastMessage : !c.Ready ? "正在准备桌面…" :
-                WidgetsPage ? "桌面快搜与取字可离线使用。查资料、聊天、知识库、建库进度与找图需连接灵犀。" :
+                WidgetsPage ? "全盘快搜与取字可离线使用。查资料、聊天、知识库、建库进度与找图需连接灵犀。" :
                 c.WidgetsOnly ? "当前仅显示组件。先收起全部组件，再启用桌面整理，即可一起显示分区和组件。" :
                 (c.Model.Auto ? "新图标自动分类" : "新图标进入未分类") + "    ·    Ctrl 点选，Shift 连选，拖动或右键移动。原文件位置保持不变。");
         }

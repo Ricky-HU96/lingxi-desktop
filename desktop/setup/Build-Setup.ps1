@@ -18,7 +18,7 @@ if ($OutputExe -eq $AppExe -or $OutputExe -eq $Icon -or [IO.Path]::GetExtension(
     throw '安装包输出路径必须单独指定为一个可执行文件。'
 }
 $app = [Diagnostics.FileVersionInfo]::GetVersionInfo($AppExe)
-if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.6.5.0') {
+if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.6.6.0') {
     throw '主程序的产品名称、发布者或版本与安装包不一致。'
 }
 if ([IO.File]::Exists($OutputExe)) {
@@ -46,6 +46,8 @@ $options = @(
     '/codepage:65001', '/warnaserror+', '/utf8output',
     "/win32icon:$Icon", "/win32manifest:$PSScriptRoot\setup.manifest",
     "/resource:$PSScriptRoot\Setup.xaml,Setup.xaml", "/resource:$Icon,Setup.ico", "/resource:$PSScriptRoot\..\LICENSE,LICENSE",
+    "/reference:$framework\WPF\UIAutomationClient.dll",
+    "/reference:$framework\WPF\UIAutomationTypes.dll",
     "/reference:$framework\WPF\WindowsBase.dll",
     "/reference:$framework\WPF\PresentationCore.dll",
     "/reference:$framework\WPF\PresentationFramework.dll",

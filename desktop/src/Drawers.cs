@@ -110,7 +110,39 @@ namespace LingxiDesk
             }
         }
 
-        internal void JoinDrawer(Zone z,Zone lower,int columns)
+        // 只让独立分区加入。已有抽屉拖动任意标题时仍移动整组。
+        internal Zone DrawerTarget(Zone moving,Rect drop,Point pointer)
+        {
+            if (moving.IsWidget || moving.Locked || moving.DrawerId!=null || drop.Width<=0 || drop.Height<=0) return null;
+            Zone target=null;
+            double best=.5;
+            foreach (var other in VisibleZones())
+            {
+                if (other==moving || other.Locked || other.IsWidget) continue;
+                var area=PlacementGrid.Resolve(other);
+                var part=Rect.Intersect(drop,area);
+                if (part.IsEmpty) continue;
+                double ratio=part.Width*part.Height/Math.Min(drop.Width*drop.Height,area.Width*area.Height);
+                if (ratio<.5) continue;
+                // 同时覆盖多层时优先插到指针所在层下方。
+                if (area.Contains(pointer)) ratio+=1;
+                if (ratio<best) continue;
+                target=other; best=ratio;
+            }
+            return target;
+        }
+
+        internal bool DropDrawer(Zone moving,Rect drop,Point pointer)
+        {
+            var target=DrawerTarget(moving,drop,pointer);
+            if (target==null) return false;
+            int columns=target.Columns>0 ? target.Columns : 5;
+            JoinDrawer(target,moving,columns,true);
+            if (moving.DrawerId==null && Windows.ContainsKey(moving.Key)) Windows[moving.Key].Position();
+            return true;
+        }
+
+        internal void JoinDrawer(Zone z,Zone lower,int columns,bool insertBelow=false)
         {
             var group=Model.Drawer(z);
             if (z==lower || z.IsWidget || lower.IsWidget || z.Locked || lower.Locked || lower.DrawerId!=null) return;
@@ -121,11 +153,13 @@ namespace LingxiDesk
             }
             Change(delegate {
                 string key=z.DrawerId ?? Guid.NewGuid().ToString("N");
-                group.Add(lower);
+                if (insertBelow) group.Insert(group.IndexOf(z)+1,lower);
+                else group.Add(lower);
                 for (int i=0;i<group.Count;i++)
                 {
                     var p=group[i];
-                    p.DrawerId=key; p.DrawerOrder=i; p.AutoFit=true; p.Columns=columns; p.Fold=true;
+                    p.DrawerId=key; p.DrawerOrder=i; p.AutoFit=true; p.Columns=columns;
+                    if (!insertBelow || p==lower) p.Fold=true;
                 }
                 FitDrawers();
             });
@@ -194,8 +228,8 @@ namespace LingxiDesk
         {
             string follow=z.IsWidget ? "跟随组件设置" : "跟随分区设置";
             var alpha=View.Menu(menu,"背景不透明度",null);
-            View.Menu(alpha,follow,delegate { Change(delegate { z.OpacityOverride=0; }); },z.OpacityOverride==0);
-            foreach (int value in new [] {10,20,30,40,55,75,91,100})
+            View.Menu(alpha,follow,delegate { Change(delegate { z.OpacityOverride=-1; }); },z.OpacityOverride<0);
+            foreach (int value in new [] {0,10,20,30,40,55,75,91,100})
             {
                 int v=value;
                 View.Menu(alpha,v+"%",delegate { Change(delegate { z.OpacityOverride=v; }); },z.OpacityOverride==v);

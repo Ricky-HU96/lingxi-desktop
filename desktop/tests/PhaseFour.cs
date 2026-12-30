@@ -41,6 +41,7 @@ namespace LingxiDesk
             var second=new SearchCard(c).Content;
             Place(first,330,230); Place(second,330,230);
             var entry=Find<TextBox>(first).Single();
+            Fire(first,"桌面");
             entry.Text="TXT"; Place(first,330,230);
             Check(Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="会议记录.txt") &&
                 Find<TextBox>(second).Single().Text.Length==0 && !c.Lingxi.Connected,"离线查找或卡片隔离");
@@ -64,6 +65,7 @@ namespace LingxiDesk
             {
                 Place(paper,1040,1020);
                 var search=Find<TextBox>(paper).First(b=>AutomationProperties.GetName(b)=="搜索关键词");
+                Fire(paper,"桌面");
                 search.Text="记";
                 c.Home.UpdateConnection();
                 Place(paper,1040,1020);

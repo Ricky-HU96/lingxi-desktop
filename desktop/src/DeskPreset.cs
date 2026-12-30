@@ -14,7 +14,7 @@ namespace LingxiDesk
         public int Tint;
         public bool Fold, AutoFit, StackFront;
         public string StackId, DrawerId, InkOverride;
-        public int DrawerOrder, Columns, OpacityOverride;
+        public int DrawerOrder, Columns, OpacityOverride=-1;
         internal PanelSlot Copy() { return (PanelSlot)MemberwiseClone(); }
         internal bool Valid()
         {
@@ -27,7 +27,7 @@ namespace LingxiDesk
     public sealed class DeskPreset
     {
         public string Name, Theme;
-        public int Opacity, Size, WidgetOpacity;
+        public int Opacity, Size, WidgetOpacity=-1;
         public string WidgetTheme, LowInk, WidgetLowInk;
         public List<PanelSlot> Slots=new List<PanelSlot>();
         internal DeskPreset Copy()
@@ -39,7 +39,7 @@ namespace LingxiDesk
         internal bool Valid()
         {
             return !String.IsNullOrWhiteSpace(Name) && Slots!=null && Slots.All(s=>s!=null && s.Valid()) &&
-                Slots.Select(s=>s.Key).Distinct().Count()==Slots.Count && Opacity>=10 && Opacity<=100 &&
+                Slots.Select(s=>s.Key).Distinct().Count()==Slots.Count && Opacity>=0 && Opacity<=100 &&
                 Size>=24 && Size<=64 && Appearance.All.Any(a=>a.Id==Theme);
         }
         internal static DeskPreset Capture(string name,Layout layout,IEnumerable<Zone> visible)
@@ -59,7 +59,7 @@ namespace LingxiDesk
         internal void Restore(Layout layout,List<Zone> visible)
         {
             layout.Theme=Theme; layout.Opacity=Opacity; layout.Size=Size;
-            layout.WidgetTheme=WidgetTheme ?? Theme; layout.WidgetOpacity=WidgetOpacity>0 ? WidgetOpacity : Opacity;
+            layout.WidgetTheme=WidgetTheme ?? Theme; layout.WidgetOpacity=WidgetOpacity>=0 ? WidgetOpacity : Opacity;
             layout.LowInk=LowInk; layout.WidgetLowInk=WidgetLowInk;
             var target=Slots.ToDictionary(s=>s.Key);
             foreach (var z in visible)

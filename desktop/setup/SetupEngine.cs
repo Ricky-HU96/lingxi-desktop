@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+using System.Windows.Automation;
 
 namespace LingxiDesk.Setup
 {
@@ -15,7 +16,7 @@ namespace LingxiDesk.Setup
     internal sealed class SetupEngine
     {
         internal const string Title = "灵犀桌面整理";
-        internal const string VersionText = "0.6.5";
+        internal const string VersionText = "0.6.6";
         private const string Owner = "LingxiDesk-547eb2c4-ecb7-44b5-9417-432958ba450a";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LingxiDesk";
         private const string AppName = "LingxiDesk.exe";
@@ -98,7 +99,7 @@ namespace LingxiDesk.Setup
             CheckFile(Uninstaller, lines[3]);
         }
 
-        private bool AppRunning()
+        internal bool AppRunning()
         {
             // 桌面恢复进程也使用主程序，但会先于单实例检查启动。只按完整路径核对，不终止进程。
             bool running = false;
@@ -250,7 +251,72 @@ namespace LingxiDesk.Setup
                 Directory.Delete(path, false);
         }
 
-        internal void Apply(bool remove)
+        internal static bool TryExitPanel(int processId)
+        {
+            // 同一进程还可能拥有多个桌面卡片窗口，不能依赖第一个顶层窗口。
+            var main=AutomationElement.RootElement.FindFirst(TreeScope.Children,new AndCondition(
+                new PropertyCondition(AutomationElement.ProcessIdProperty,processId),
+                new PropertyCondition(AutomationElement.NameProperty,Title)));
+            if (main==null || !main.Current.IsEnabled) return false;
+            var exit=main.FindFirst(TreeScope.Descendants,new AndCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),
+                new PropertyCondition(AutomationElement.NameProperty,"退出")));
+            if (exit==null || !exit.Current.IsEnabled) return false;
+            var invoke=(InvokePattern)exit.GetCurrentPattern(InvokePattern.Pattern);
+            invoke.Invoke();
+            return true;
+        }
+
+        // 兼容没有更新接口的旧版。唤醒整理面板，仅调用本账户安装目录下主程序的「退出」按钮。
+        internal void ExitForUpgrade()
+        {
+            Validate(false);
+            if (!Installed || isolated) throw new IOException("请先确认本机安装记录。");
+            EventWaitHandle wake;
+            if (EventWaitHandle.TryOpenExisting(@"Local\LingxiDesk.OpenManager",out wake))
+                using (wake) wake.Set();
+            var timer=Stopwatch.StartNew();
+            bool requested=false;
+            while (AppRunning())
+            {
+                if (timer.Elapsed.TotalSeconds>18)
+                    throw new IOException("未能正常退出灵犀桌面，请先关闭正在编辑的弹窗后重试。没有强制结束任何进程。");
+                Thread.Sleep(180);
+                if (requested) continue;
+                foreach (var proc in Process.GetProcessesByName("LingxiDesk"))
+                using (proc)
+                {
+                    try
+                    {
+                        if (proc.HasExited || !String.Equals(proc.MainModule.FileName,App,StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!TryExitPanel(proc.Id)) continue;
+                        requested=true;
+                        break;
+                    }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (System.Windows.Automation.ElementNotAvailableException) { }
+                }
+            }
+        }
+
+        // 自动更新只允许从已安装的较早版本升级。等待桌面和守护进程自行退出。
+        internal void AutoUpgrade()
+        {
+            if (!isolated)
+            {
+                var timer=Stopwatch.StartNew();
+                while (AppRunning())
+                {
+                    if (timer.Elapsed.TotalSeconds>=25)
+                        throw new IOException("灵犀桌面尚未退出，已取消更新，请稍后重试。");
+                    Thread.Sleep(180);
+                }
+            }
+            Apply(false,true);
+        }
+
+        internal void Apply(bool remove,bool upgradeOnly=false)
         {
             // 与主程序共用同一个名称。操作期间阻止主程序启动，也不结束任何运行中的进程。
             bool fresh;
@@ -260,6 +326,9 @@ namespace LingxiDesk.Setup
                 if (!fresh || (!isolated && AppRunning()))
                     throw new InvalidOperationException("请先在主面板点击「退出」，或在托盘菜单选择「还原桌面并退出」，然后重试。");
                 Validate(remove);
+                if (upgradeOnly && (!Installed || !File.Exists(App) ||
+                    new Version(File.ReadAllLines(Receipt)[1])>=new Version(VersionText)))
+                    throw new IOException("自动更新仅适用于此账户已安装的较早版本。");
                 Directory.CreateDirectory(Root);
                 using (var changes = new Changes())
                 {
@@ -318,8 +387,8 @@ namespace LingxiDesk.Setup
             var file = FileVersionInfo.GetVersionInfo(package);
             if (file.ProductName != Title || (file.CompanyName != "Ricky-HU96" && file.CompanyName != "宇之语") ||
                 file.FileDescription != "灵犀桌面整理安装程序" ||
-                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0","0.5.0.0","0.5.1.0","0.6.0.0","0.6.1.0","0.6.2.0","0.6.3.0","0.6.4.0" }.Contains(file.FileVersion))
-                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.6.4 的原安装包。");
+                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0","0.5.0.0","0.5.1.0","0.6.0.0","0.6.1.0","0.6.2.0","0.6.3.0","0.6.4.0","0.6.5.0" }.Contains(file.FileVersion))
+                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.6.5 的原安装包。");
 
             // 只读反射读取旧程序的常量和内嵌文件，不能执行旧安装器的任何方法。
             var source = Assembly.ReflectionOnlyLoad(File.ReadAllBytes(package));
@@ -360,63 +429,69 @@ namespace LingxiDesk.Setup
                 { layout, initial }, { layout + ".bak", Encoding.UTF8.GetBytes("<Layout><Auto>false</Auto></Layout>") }
             };
             if (version != "0.1.0") preserved.Add(layout + ".v010", first);
-            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v020", initial);
                 preserved[layout] = Encoding.UTF8.GetBytes("<Layout><FormatVersion>3</FormatVersion>" + groups +
                     widgets.Replace("</Widgets>","<Zone><Key>w</Key><Title>天气</Title><Kind>weather</Kind>" +
                         "<RefreshMinutes>15</RefreshMinutes><Paused>true</Paused></Zone></Widgets>") + "</Layout>");
             }
-            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v030", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">3</FormatVersion>",">4</FormatVersion><Theme>glass</Theme><Opacity>20</Opacity>")
                     .Replace("</Widgets>","<Zone><Key>q</Key><Title>快搜</Title><Kind>search</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v040", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">4</FormatVersion>",">5</FormatVersion>")
                     .Replace("</Widgets>","<Zone><Key>p</Key><Title>运单</Title><Kind>parcel</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v050",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">5</FormatVersion>",">6</FormatVersion><WidgetTheme>night</WidgetTheme><WidgetOpacity>30</WidgetOpacity>")
                     .Replace("<Locked>true","<AutoFit>true</AutoFit><Locked>true"));
             }
-            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v051",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">6</FormatVersion>",">7</FormatVersion><Rules><SortRule><Mode>名称包含</Mode><Value>文档</Value><Target>1</Target></SortRule></Rules>"));
             }
-            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v060",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">7</FormatVersion>",">8</FormatVersion>"));
             }
-            if (version == "0.6.2" || version == "0.6.3" || version == "0.6.4")
+            if (version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v061",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">8</FormatVersion>",">9</FormatVersion>"));
             }
-            if (version == "0.6.3" || version == "0.6.4")
+            if (version == "0.6.3" || version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v062",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">9</FormatVersion>",">10</FormatVersion>"));
             }
-            if (version == "0.6.4")
+            if (version == "0.6.4" || version == "0.6.5")
             {
                 preserved.Add(layout + ".v063",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">10</FormatVersion>",">11</FormatVersion>"));
+            }
+            if (version == "0.6.5")
+            {
+                preserved.Add(layout + ".v064",preserved[layout]);
+                preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
+                    .Replace(">11</FormatVersion>",">12</FormatVersion>"));
             }
             const string sample = "不可覆盖";
             Action verifyData = delegate {
@@ -459,9 +534,13 @@ namespace LingxiDesk.Setup
                     Directory.GetFileSystemEntries(test.Root).Length != 4)
                     throw new IOException("未能在升级失败后恢复旧版。");
                 verifyAll();
-                test.Apply(false);
+                test.AutoUpgrade();
                 VerifyInstalled(test);
                 verifyAll();
+                refused=false;
+                try { test.AutoUpgrade(); }
+                catch (IOException) { refused=true; }
+                if (!refused) throw new IOException("自动更新允许重复安装。");
                 test.Apply(false);
                 VerifyInstalled(test);
                 verifyAll();

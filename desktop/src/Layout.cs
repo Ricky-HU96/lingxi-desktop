@@ -21,7 +21,7 @@ namespace LingxiDesk
         public int Tint;
         public bool Fold, Locked, Placed, AutoFit, StackFront;
         public string StackId, DrawerId, InkOverride;
-        public int DrawerOrder, Columns, OpacityOverride;
+        public int DrawerOrder, Columns, OpacityOverride=-1;
         internal double FitWidth, FitHeight;
         internal bool StackHidden { get { return !String.IsNullOrEmpty(StackId) && !StackFront; } }
         public double Left, Top, Width = 336, Height = 228;
@@ -66,20 +66,20 @@ namespace LingxiDesk
         public int FormatVersion;
         public bool Auto = true;
         public bool AlignPanels;
-        internal int Alpha(Zone z) { return z.OpacityOverride>0 ? z.OpacityOverride : Alpha(z.IsWidget); }
+        internal int Alpha(Zone z) { return z.OpacityOverride>=0 ? z.OpacityOverride : Alpha(z.IsWidget); }
         internal string Ink(Zone z) { return z.InkOverride ?? (z.IsWidget ? WidgetLowInk : LowInk); }
         public int Size = 36;
         public int Opacity = 91;
         public string Theme = "mist";
         public string WidgetTheme;
-        public int WidgetOpacity;
+        public int WidgetOpacity=-1;
         public string LowInk, WidgetLowInk;
-        internal int Alpha(bool widgets) { return widgets && WidgetOpacity>0 ? WidgetOpacity : Opacity; }
+        internal int Alpha(bool widgets) { return widgets && WidgetOpacity>=0 ? WidgetOpacity : Opacity; }
         internal string StyleId(bool widgets) { return widgets ? WidgetTheme ?? Theme : Theme; }
         internal void SplitAppearance()
         {
             if (WidgetTheme==null) WidgetTheme=Theme;
-            if (WidgetOpacity==0) WidgetOpacity=Opacity;
+            if (WidgetOpacity<0) WidgetOpacity=Opacity;
         }
         public List<Zone> Zones = new List<Zone>();
         public List<Placement> Places = new List<Placement>();
@@ -236,13 +236,13 @@ namespace LingxiDesk
                 Places.Select(p => p.Item).Distinct().Count() != Places.Count)
                 throw new InvalidDataException("布局内容不完整");
             Size = Math.Max(24, Math.Min(Size, 64));
-            Opacity = Math.Max(10, Math.Min(Opacity, 100));
+            Opacity = Math.Max(0, Math.Min(Opacity, 100));
             SplitAppearance();
-            WidgetOpacity = Math.Max(10,Math.Min(WidgetOpacity,100));
+            WidgetOpacity = Math.Max(0,Math.Min(WidgetOpacity,100));
             NormalizeStacks();
             foreach (var panel in Zones.Concat(Widgets))
             {
-                if (panel.OpacityOverride<10 || panel.OpacityOverride>100) panel.OpacityOverride=0;
+                if (panel.OpacityOverride<0 || panel.OpacityOverride>100) panel.OpacityOverride=-1;
                 if (panel.InkOverride!="auto" && panel.InkOverride!="dark" && panel.InkOverride!="light") panel.InkOverride=null;
                 panel.Columns=Math.Max(0,Math.Min(40,panel.Columns));
             }
@@ -288,9 +288,26 @@ namespace LingxiDesk
                     using (var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 16000000 }))
                     {
                         var result = (Layout)Format.Deserialize(reader);
+                        // 旧版本用零表示跟随。新格式用负一表示跟随，零专指透明背景。
+                        if (result.FormatVersion<13)
+                        {
+                            if (result.WidgetOpacity==0) result.WidgetOpacity=-1;
+                            if (result.Zones!=null && result.Widgets!=null)
+                                foreach (var panel in result.Zones.Concat(result.Widgets))
+                                    if (panel!=null && panel.OpacityOverride==0) panel.OpacityOverride=-1;
+                            foreach (var preset in result.Presets ?? new List<DeskPreset>())
+                            {
+                                if (preset==null) continue;
+                                if (preset.WidgetOpacity==0) preset.WidgetOpacity=-1;
+                                foreach (var slot in preset.Slots ?? new List<PanelSlot>())
+                                    if (slot!=null && slot.OpacityOverride==0) slot.OpacityOverride=-1;
+                            }
+                        }
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 11 && !File.Exists(file + ".v064"))
+                        if (result.FormatVersion == 12 && !File.Exists(file + ".v065"))
+                            File.Copy(path,file + ".v065",false);
+                        else if (result.FormatVersion == 11 && !File.Exists(file + ".v064"))
                             File.Copy(path,file + ".v064",false);
                         else if (result.FormatVersion == 10 && !File.Exists(file + ".v063"))
                             File.Copy(path,file + ".v063",false);
@@ -330,7 +347,7 @@ namespace LingxiDesk
         internal void Save(Layout model,bool purge=false)
         {
             model.Validate();
-            model.FormatVersion = 12;
+            model.FormatVersion = 13;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

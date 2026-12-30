@@ -176,7 +176,7 @@ namespace LingxiDesk
             {
                 c.Accept(items,true);
                 var m=c.Model;
-                Check(m.FormatVersion==12 && File.ReadAllText(file+".v063")==old,"升级备份");
+                Check(m.FormatVersion==13 && File.ReadAllText(file+".v063")==old,"升级备份");
                 var a=m.Category("文档"); var b=m.Create("合同"); var d=m.Create("资料"); var e=m.Create("图纸");
                 first=a.Key; second=b.Key; third=d.Key;
                 m.MoveMany(items.Skip(18).Select(i=>i.Id),b.Key,null);

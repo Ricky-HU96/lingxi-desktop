@@ -71,7 +71,7 @@ namespace LingxiDesk
         }
 
         // 彩色渐变约有一半覆盖率，叠加柔雾后共同决定文字所处的底色。
-        static double Haze(double opacity) { return .13+.19*opacity; }
+        static double Haze(double opacity) { return .32*opacity; }
         internal static double Cover(double opacity) { return 1-(1-Haze(opacity))*(1-.5*opacity); }
 
         internal static void Decorate(Border frame, Grid grid, int tint, double opacity, double radius, bool interactive)
@@ -86,8 +86,10 @@ namespace LingxiDesk
             rim.GradientStops.Add(new GradientStop(Tone("#FFFFFF",132),1));
             rim.Freeze();
             frame.BorderBrush=rim;
+            if (opacity<=0) return;
             Layer(grid,View.Brush("#F0F8FF",Haze(opacity)),null,0,inner);
             Layer(grid,Noise,null,0,inner);
+            ((Border)grid.Children[grid.Children.Count-1]).Opacity=opacity;
 
             var shade=new RadialGradientBrush { Center=new Point(.11,1.28), GradientOrigin=new Point(.11,1.28),
                 RadiusX=.86,RadiusY=.72, Opacity=opacity };

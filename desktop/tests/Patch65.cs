@@ -66,7 +66,7 @@ namespace LingxiDesk
             {
                 c.Accept(DeskItems.Read(source),true);
                 var calendar=c.Model.Widgets.Single();
-                Check(c.Model.FormatVersion==12 && File.ReadAllText(file+".v064")==old &&
+                Check(c.Model.FormatVersion==13 && File.ReadAllText(file+".v064")==old &&
                     calendar.FollowAgenda && !calendar.PublicAgenda,"升级或旧月历来源发生变化");
                 calendar.FollowAgenda=false;
                 var menu=c.ZoneMenu(calendar,c.Home);
@@ -74,13 +74,13 @@ namespace LingxiDesk
                 var guide=DeskController.AgendaGuideContent(null,false);
                 LayoutTest.Render(new Border { Background=Brushes.White,Child=guide },574,556,Path.Combine(output,"日程接入教程.png"));
                 Check(Descendants<Button>(guide).Count(b=>(b.ToolTip as string ?? "").StartsWith("https://windhawk.net/"))==2,"官网或插件链接");
-                string[] pages={ "桌面分区","桌面组件","摆放布局","使用帮助" };
+                string[] pages={ "桌面分区","桌面组件","摆放布局" };
                 var root=c.Home.SettingsContent(null,0);
                 foreach (string title in pages)
                 {
                     LayoutTest.Render(root,714,486,Path.Combine(output,"设置-"+title+".png"));
                     Check(Descendants<TextBlock>(root).Count(t=>t.Text==title)==2,"设置导航 "+title);
-                    if (title==pages[3]) break;
+                    if (title==pages[2]) break;
                     string next=pages[Array.IndexOf(pages,title)+1];
                     Descendants<Button>(root).Single(b=>Descendants<TextBlock>(b).Any(t=>t.Text==next))
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -107,7 +107,7 @@ namespace LingxiDesk
                 Scroll(c.Windows[note.Key],output,"长便签");
                 Scroll(c.Windows[calendar.Key],output,"月历滚动");
             }
-            Console.WriteLine("通过：0.6.4 升级、月历来源与教程、四页导航、组件分组、编辑框与列表滑块。");
+            Console.WriteLine("通过：0.6.4 升级、月历来源与教程、三页设置导航、组件分组、编辑框与列表滑块。");
         }
     }
 }

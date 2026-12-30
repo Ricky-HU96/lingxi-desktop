@@ -22,7 +22,7 @@ namespace LingxiDesk
             new WidgetCatalog("todo","待办清单","\uE9D5","编辑并勾选任务",2,286)
         };
         internal static readonly WidgetCatalog[] Tools = {
-            new WidgetCatalog("search","桌面快搜","\uE721","桌面图标与灵犀资料",0,342),
+            new WidgetCatalog("search","全盘快搜","\uE721","全电脑文件与灵犀资料",0,342),
             new WidgetCatalog("ocr","拖图取字","\uE8A5","本机离线文字识别",1,315),
             new WidgetCatalog("chat","灵犀聊天","\uE8BD","提问与连续对话",2,376),
             new WidgetCatalog("knowledge","知识库","\uE736","指定资料库问答",3,386),

@@ -34,6 +34,7 @@ namespace LingxiDesk
         NativeDesk native;
         Forms.NotifyIcon tray;
         bool busy, again, disposed;
+        internal bool Closed { get { return disposed; } }
         int ticks;
         string screens;
 
@@ -41,6 +42,7 @@ namespace LingxiDesk
         {
             Lingxi=client ?? new LingxiClient();
             TestFolder = test;
+            updateFolder=folder;
             storage = new LayoutFile(folder);
             Model = storage.Load(out LastMessage);
             Home = new Home(this);
@@ -81,6 +83,8 @@ namespace LingxiDesk
                 menu.Items.Add("打开整理面板", null, delegate { Show(); });
                 menu.Items.Add("组件中心", null, delegate { OpenWidgets(); });
                 menu.Items.Add("刷新图标", null, delegate { Read(true); });
+                menu.Items.Add("关于软件", null, delegate { About(); });
+                ScheduleUpdates();
                 menu.Items.Add("还原系统桌面", null, delegate { Restore(); Show(); });
                 menu.Items.Add(new Forms.ToolStripSeparator());
                 menu.Items.Add("还原桌面并退出", null, delegate { Quit(); });
@@ -462,6 +466,9 @@ namespace LingxiDesk
         {
             if (disposed) return;
             disposed = true;
+            updateTimer.Stop();
+            updateLifetime.Cancel();
+            if (names!=null) names.Dispose();
             Lingxi.Disconnect();
             Restore();
             timer.Stop(); schedule.Stop(); flush.Stop();
