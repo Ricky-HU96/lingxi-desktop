@@ -100,11 +100,21 @@ namespace LingxiDesk
 
         internal void ToggleFold(Zone z)
         {
-            Change(delegate {
-                bool value=!z.Fold;
-                foreach (var w in Model.Members(z)) w.Fold=value;
-                if (z.DrawerId!=null) FitDrawers(value ? null : z);
-            });
+            Remember();
+            bool value=!z.Fold;
+            foreach (var w in Model.Members(z)) w.Fold=value;
+            if (z.DrawerId!=null) FitDrawers(value ? null : z);
+            if (!Active) { Save(); Update(); return; }
+            // 折叠期间只更新本组，避免刷新所有分区及其他正在输入的组件。
+            var affected=z.DrawerId!=null ? Model.Drawer(z) : Model.Members(z);
+            foreach (var part in affected)
+            {
+                ZoneWindow window;
+                if (Windows.TryGetValue(part.Key,out window)) window.Bind(part);
+            }
+            if (affected.Any(part=>part.Kind=="weather")) { PruneWeather(); PollWeather(); }
+            if (Home.IsVisible) Home.Refresh();
+            SaveLater();
         }
 
         internal bool StackAt(Zone moving,Rect drop)

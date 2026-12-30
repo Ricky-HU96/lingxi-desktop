@@ -290,7 +290,9 @@ namespace LingxiDesk
                         var result = (Layout)Format.Deserialize(reader);
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 9 && !File.Exists(file + ".v062"))
+                        if (result.FormatVersion == 10 && !File.Exists(file + ".v063"))
+                            File.Copy(path,file + ".v063",false);
+                        else if (result.FormatVersion == 9 && !File.Exists(file + ".v062"))
                             File.Copy(path,file + ".v062",false);
                         else if (result.FormatVersion == 8 && !File.Exists(file + ".v061"))
                             File.Copy(path,file + ".v061",false);
@@ -326,7 +328,7 @@ namespace LingxiDesk
         internal void Save(Layout model,bool purge=false)
         {
             model.Validate();
-            model.FormatVersion = 10;
+            model.FormatVersion = 11;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

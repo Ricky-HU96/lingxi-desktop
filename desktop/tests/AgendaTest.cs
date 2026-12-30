@@ -38,7 +38,7 @@ namespace LingxiDesk
             using (var http=new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false })
                 { Timeout=TimeSpan.FromSeconds(16),MaxResponseContentBufferSize=4194304 })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.3");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.4");
                 foreach (string uri in new [] { AgendaData.ChinaOff,AgendaData.ChinaWork,AgendaData.Milan })
                 {
                     string kind=AgendaData.Category(uri);
@@ -130,7 +130,7 @@ namespace LingxiDesk
             string warning;
             var model=new LayoutFile(folder).Load(out warning);
             string xml=File.ReadAllText(file);
-            Check(warning=="" && model.FormatVersion==10 && model.Widgets.Last().FollowAgenda && !xml.Contains("旅行纪念日") && !xml.Contains("https://"),
+            Check(warning=="" && model.FormatVersion==11 && model.Widgets.Last().FollowAgenda && !xml.Contains("旅行纪念日") && !xml.Contains("https://"),
                 "重载或隐私保护");
             Console.WriteLine("通过：0.6.0 升级、农历闰月、重复与跨日、两地节假日、纪念日、多实例隔离与日程不落盘。");
         }

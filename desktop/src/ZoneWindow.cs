@@ -171,13 +171,15 @@ namespace LingxiDesk
             if (handle != IntPtr.Zero && !dismissing)
                 SetWindowPos(handle, new IntPtr(1), 0, 0, 0, 0, 0x0013);
         }
-        public void Dismiss() { dismissing = true; Close(); }
+        public void Dismiss() { dismissing = true; StopFrames(); Close(); }
         public void Position()
         {
             if (modifying) return;
             if (zone.AutoFit) controller.Refit(zone);
-            var box = PlacementGrid.Resolve(zone);
-            Left = box.Left; Top = box.Top; Width = box.Width; Height = box.Height;
+            var box = PlacementGrid.Resolve(controller.DisplayPanel(zone));
+            if (InMotion && destination==box) return;
+            FinishMotion();
+            SetBox(box);
         }
         public void Bind(Zone z)
         {
@@ -192,10 +194,11 @@ namespace LingxiDesk
             zone = z; Title = "灵犀桌面 · " + z.Title;
             var old = Content as FrameworkElement;
             double offset = old != null && old.Tag is ScrollViewer ? ((ScrollViewer)old.Tag).VerticalOffset : 0;
+            if (zone.AutoFit) controller.Refit(zone);
+            var view=controller.DisplayPanel(zone);
             var panel = ZoneCard.Build(controller, zone, this);
-            Content = panel;
             if (offset > 0 && panel.Tag is ScrollViewer) ((ScrollViewer)panel.Tag).ScrollToVerticalOffset(offset);
-            Position();
+            Present(panel,PlacementGrid.Resolve(view),view.Fold);
         }
 
         void Record()
@@ -251,6 +254,7 @@ namespace LingxiDesk
                     (e.GetPosition(this)-start).Length<5) return;
                 pressed=false; header.ReleaseMouseCapture();
                 if (zone.Locked) return;
+                FinishMotion();
                 double left=Left,top=Top;
                 modifying=true;
                 try
@@ -282,7 +286,7 @@ namespace LingxiDesk
             var grip = new Thumb { Width = 19, Height = 19, Cursor = Cursors.SizeNWSE,
                 VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right,
                 Background = Brushes.Transparent, Opacity = 0, ToolTip = "拖动调整大小" };
-            grip.DragStarted += delegate { controller.Remember(); modifying = true; };
+            grip.DragStarted += delegate { FinishMotion(); controller.Remember(); modifying = true; };
             grip.DragDelta += delegate(object s, DragDeltaEventArgs e) {
                 var area = PlacementGrid.Area(Screen.FromHandle(handle));
                 zone.AutoFit=false;
@@ -297,12 +301,13 @@ namespace LingxiDesk
 
     internal static class ZoneCard
     {
-        // 仅本进程本次会话内传递标识，拒绝外部文件拖放，避免意外移动原文件。
+        // 进程内按标识整理，外部拖放仅匹配已知桌面路径。
         internal static readonly string Transfer = "LingxiDesk." + Guid.NewGuid().ToString("N");
 
         internal static Border Build(DeskController c, Zone z, ZoneWindow host)
         {
             bool desktop = host != null;
+            bool folded=desktop ? c.DisplayPanel(z).Fold : z.Fold;
             var items = z.IsWidget ? null : c.In(z);
             var theme = Appearance.For(c.Model,z);
             double opacity = c.Model.Alpha(z) / 100.0;
@@ -330,13 +335,13 @@ namespace LingxiDesk
             var dock = new DockPanel();
             grid.Children.Add(dock);
             var header = new DockPanel { Margin = new Thickness(12, 0, 7, 0), Height = 46, LastChildFill = true };
-            var top = new Border { CornerRadius = z.Fold && desktop ? new CornerRadius(13) : new CornerRadius(13,13,0,0),
+            var top = new Border { CornerRadius = folded && desktop ? new CornerRadius(13) : new CornerRadius(13,13,0,0),
                 Background = theme.Id=="classic" ? (Brush)View.Brush(View.Tints[z.Tint], (desktop ? .78 : .7)*opacity*opacity) : Brushes.Transparent, Child = header };
             View.Docked(dock, top, Dock.Top);
             var more = View.Tool("\uE712", z.IsWidget ? "组件设置" : "分区设置", delegate { });
             more.Click += delegate { c.ZoneOptions(z, more); };
             View.Docked(header, more, Dock.Right);
-            var fold = View.Tool(z.Fold ? "\uE70D" : "\uE70E", z.Fold ? "展开" : "折叠",
+            var fold = View.Tool(folded ? "\uE70D" : "\uE70E", folded ? "展开" : "折叠",
                 delegate { c.ToggleFold(z); });
             View.Docked(header, fold, Dock.Right);
             var title = new DockPanel { Background = Brushes.Transparent, ToolTip = desktop ? (z.IsWidget ? "拖动标题移动或叠放，双击折叠" : "单击折叠或展开，拖动可移动分区") : z.Title };
@@ -348,7 +353,7 @@ namespace LingxiDesk
             string glyph = z.IsWidget ? WidgetCatalog.Get(z.Kind).Icon : "\uE8B7";
             var emblem=View.Docked(title, View.Symbol(z.Locked ? "\uE72E" : glyph, 16, View.Colors[z.Tint]));
             emblem.Margin = new Thickness(0,0,8,0);
-            string caption = z.Fold && z.City != null ? z.Title + " · " + z.City.Name : z.Title;
+            string caption = folded && z.City != null ? z.Title + " · " + z.City.Name : z.Title;
             if (z.StackId!=null)
             {
                 var members=c.Model.Members(z);
@@ -377,13 +382,13 @@ namespace LingxiDesk
             }
             title.Children.Add(heading);
             header.Children.Add(title);
-            if (z.Fold || (!z.IsWidget && items.Count == 0))
+            if (folded || (!z.IsWidget && items.Count == 0))
             {
-                string hint = z.Fold ? (z.IsWidget ? "已折叠" : "已折叠，仍可拖入图标") : "将图标拖到这里";
+                string hint = folded ? (z.IsWidget ? "已折叠" : "已折叠，仍可拖入图标") : "将图标拖到这里";
                 var empty = View.Text(hint, 13, View.Muted);
                 GlassSurface.Protect(empty,theme,opacity);
                 empty.HorizontalAlignment = HorizontalAlignment.Center;
-                if (z.Fold && desktop) empty.Visibility = Visibility.Collapsed;
+                if (folded && desktop) empty.Visibility = Visibility.Collapsed;
                 dock.Children.Add(empty);
             }
             else if (z.Kind=="weather") dock.Children.Add(WeatherCard.Build(c,z,!desktop));
@@ -415,7 +420,7 @@ namespace LingxiDesk
                 foreach (var item in items) wrap.Children.Add(Tile(c, z, item,theme));
                 scroll.Content = wrap;
             }
-            if (desktop && !z.Locked && !z.Fold && z.DrawerId==null)
+            if (desktop && !z.Locked && !folded && z.DrawerId==null)
             {
                 var mark = View.Symbol("\uE784", 12, View.Muted);
                 GlassSurface.Protect(mark,theme,opacity);
@@ -425,26 +430,37 @@ namespace LingxiDesk
             }
             if (z.IsWidget) return surface;
             var original = surface.BorderBrush;
-            surface.PreviewDragOver += delegate(object sender, DragEventArgs e) {
-                bool valid = e.Data.GetDataPresent(Transfer);
-                e.Effects = valid ? DragDropEffects.Move : DragDropEffects.None;
-                if (valid) surface.BorderBrush = View.Brush(View.Blue);
-                e.Handled = true;
+            DragEventHandler over=delegate(object sender,DragEventArgs e) {
+                string[] ignored;
+                e.Effects=c.DragItems(e.Data,e.AllowedEffects,out ignored);
+                if (e.Effects!=DragDropEffects.None)
+                {
+                    if (surface.BorderBrush==original) surface.BorderBrush=View.Brush(View.Blue);
+                    if (desktop) c.Hover(z);
+                }
+                e.Handled=true;
             };
-            surface.DragLeave += delegate { surface.BorderBrush = original; };
-            surface.Drop += delegate(object sender, DragEventArgs e) {
+            surface.PreviewDragEnter+=over;
+            surface.PreviewDragOver+=over;
+            surface.PreviewDragLeave+=delegate {
+                surface.BorderBrush=original;
+                if (desktop) c.LeaveHover();
+            };
+            surface.PreviewDrop += delegate(object sender, DragEventArgs e) {
                 surface.BorderBrush = original;
-                if (!e.Data.GetDataPresent(Transfer)) return;
-                string id = e.Data.GetData(Transfer) as string;
-                if (id == null || !c.Items.ContainsKey(id)) return;
+                string[] ids;
+                e.Effects=c.DragItems(e.Data,e.AllowedEffects,out ids,true);
+                e.Handled=true;
+                if (e.Effects==DragDropEffects.None) { c.EndHover(); return; }
                 string before = null;
                 for (var el = e.OriginalSource as DependencyObject; el != null && el != surface; el = VisualTreeHelper.GetParent(el))
                 {
                     var target = el as Button;
                     if (target != null && target.Tag is DeskItem) { before = ((DeskItem)target.Tag).Id; break; }
                 }
-                e.Effects = DragDropEffects.Move; e.Handled = true;
-                c.MoveItems(c.PickedFor(id),z.Key,before);
+                if (ids.Length==0 || ids.Contains(before)) { c.EndHover(); return; }
+                c.EndHover(false);
+                c.MoveItems(ids,z.Key,before,true);
             };
             return surface;
         }
@@ -518,7 +534,8 @@ namespace LingxiDesk
                 if (!held || e.LeftButton != MouseButtonState.Pressed) return;
                 if ((e.GetPosition(button) - start).Length < 6) return;
                 held = false; button.ReleaseMouseCapture();
-                DragDrop.DoDragDrop(button, new DataObject(Transfer, item.Id), DragDropEffects.Move | DragDropEffects.Copy);
+                try { DragDrop.DoDragDrop(button, new DataObject(Transfer, item.Id), DragDropEffects.Move | DragDropEffects.Copy); }
+                finally { c.EndHover(); }
             };
             return button;
         }

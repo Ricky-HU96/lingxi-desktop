@@ -44,6 +44,7 @@ namespace LingxiDesk
             storage = new LayoutFile(folder);
             Model = storage.Load(out LastMessage);
             Home = new Home(this);
+            hoverTimer.Tick+=delegate { ShowHover(); };
             Lingxi.Changed += delegate {
                 if (!disposed && Home.WidgetsPage) Home.UpdateConnection();
             };
@@ -338,6 +339,7 @@ namespace LingxiDesk
 
         internal void Restore()
         {
+            EndHover(false);
             Active = false;
             WidgetsOnly = false;
             PruneWeather(true);

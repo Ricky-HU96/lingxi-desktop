@@ -10,7 +10,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-[assembly: AssemblyCompany("宇之语")]
+[assembly: AssemblyCompany("Ricky-HU96")]
 [assembly: AssemblyProduct("灵犀桌面整理")]
 [assembly: AssemblyVersion(LingxiDesk.Setup.SetupEngine.VersionText + ".0")]
 [assembly: AssemblyFileVersion(LingxiDesk.Setup.SetupEngine.VersionText + ".0")]

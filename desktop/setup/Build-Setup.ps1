@@ -18,12 +18,12 @@ if ($OutputExe -eq $AppExe -or $OutputExe -eq $Icon -or [IO.Path]::GetExtension(
     throw '安装包输出路径必须单独指定为一个可执行文件。'
 }
 $app = [Diagnostics.FileVersionInfo]::GetVersionInfo($AppExe)
-if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne '宇之语' -or $app.FileVersion -ne '0.6.3.0') {
+if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.6.4.0') {
     throw '主程序的产品名称、发布者或版本与安装包不一致。'
 }
 if ([IO.File]::Exists($OutputExe)) {
     $previous = [Diagnostics.FileVersionInfo]::GetVersionInfo($OutputExe)
-    if ($previous.FileDescription -ne '灵犀桌面整理安装程序' -or $previous.CompanyName -ne '宇之语' -or
+    if ($previous.FileDescription -ne '灵犀桌面整理安装程序' -or $previous.CompanyName -ne 'Ricky-HU96' -or
         $previous.FileVersion -ne $app.FileVersion) {
         throw '输出路径已被其他文件或不同版本的安装包占用，请选择新的安装包路径。'
     }
@@ -45,7 +45,7 @@ $options = @(
     '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/langversion:5',
     '/codepage:65001', '/warnaserror+', '/utf8output',
     "/win32icon:$Icon", "/win32manifest:$PSScriptRoot\setup.manifest",
-    "/resource:$PSScriptRoot\Setup.xaml,Setup.xaml", "/resource:$Icon,Setup.ico",
+    "/resource:$PSScriptRoot\Setup.xaml,Setup.xaml", "/resource:$Icon,Setup.ico", "/resource:$PSScriptRoot\..\LICENSE,LICENSE",
     "/reference:$framework\WPF\WindowsBase.dll",
     "/reference:$framework\WPF\PresentationCore.dll",
     "/reference:$framework\WPF\PresentationFramework.dll",

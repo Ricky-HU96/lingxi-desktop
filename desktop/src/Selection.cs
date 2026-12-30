@@ -102,16 +102,17 @@ namespace LingxiDesk
             return Model.Zones.SelectMany(z=>In(z)).Select(i=>i.Id).Where(Selected.Contains).ToArray();
         }
 
-        internal void MoveItems(string[] batch, string target, string before)
+        internal void MoveItems(string[] batch, string target, string before,bool fromDrag=false)
         {
             var ids = batch.Where(Items.ContainsKey).Distinct().ToArray();
             if (ids.Length == 0 || ids.Contains(before)) return;
             if (target != null && Model.Find(target) == null) return;
             Change(delegate {
                 var zone = target == null ? Model.Category(Layout.Inbox) : Model.Find(target);
+                bool keep=fromDrag && zone.DrawerId!=null && zone.Fold;
                 Model.MoveMany(ids, zone.Key, before);
-                zone.Fold = false;
-                if (zone.DrawerId!=null) FitDrawers(zone);
+                zone.Fold=keep;
+                if (zone.DrawerId!=null) FitDrawers(fromDrag ? null : zone);
                 ClearPicks();
             });
         }

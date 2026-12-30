@@ -15,7 +15,7 @@ namespace LingxiDesk.Setup
     internal sealed class SetupEngine
     {
         internal const string Title = "灵犀桌面整理";
-        internal const string VersionText = "0.6.3";
+        internal const string VersionText = "0.6.4";
         private const string Owner = "LingxiDesk-547eb2c4-ecb7-44b5-9417-432958ba450a";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LingxiDesk";
         private const string AppName = "LingxiDesk.exe";
@@ -207,7 +207,7 @@ namespace LingxiDesk.Setup
         {
             var values = new Dictionary<string, object> {
                 { "LingxiOwner", Owner }, { "DisplayName", Title }, { "DisplayVersion", VersionText },
-                { "Publisher", "宇之语" }, { "InstallLocation", Root }, { "DisplayIcon", App },
+                { "Publisher", "Ricky-HU96" }, { "InstallLocation", Root }, { "DisplayIcon", App },
                 { "UninstallString", "\"" + Uninstaller + "\"" }, { "NoModify", 1 }, { "NoRepair", 1 }
             };
             using (var existing = Registry.CurrentUser.OpenSubKey(UninstallKey))
@@ -316,10 +316,10 @@ namespace LingxiDesk.Setup
             if (String.IsNullOrEmpty(package) || !Path.IsPathRooted(package) || Path.GetPathRoot(package).Length < 3)
                 throw new ArgumentException("请传入旧版原安装包的绝对路径。");
             var file = FileVersionInfo.GetVersionInfo(package);
-            if (file.ProductName != Title || file.CompanyName != "宇之语" ||
+            if (file.ProductName != Title || (file.CompanyName != "Ricky-HU96" && file.CompanyName != "宇之语") ||
                 file.FileDescription != "灵犀桌面整理安装程序" ||
-                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0","0.5.0.0","0.5.1.0","0.6.0.0","0.6.1.0","0.6.2.0" }.Contains(file.FileVersion))
-                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.6.2 的原安装包。");
+                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0","0.5.0.0","0.5.1.0","0.6.0.0","0.6.1.0","0.6.2.0","0.6.3.0" }.Contains(file.FileVersion))
+                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.6.3 的原安装包。");
 
             // 只读反射读取旧程序的常量和内嵌文件，不能执行旧安装器的任何方法。
             var source = Assembly.ReflectionOnlyLoad(File.ReadAllBytes(package));
@@ -360,51 +360,57 @@ namespace LingxiDesk.Setup
                 { layout, initial }, { layout + ".bak", Encoding.UTF8.GetBytes("<Layout><Auto>false</Auto></Layout>") }
             };
             if (version != "0.1.0") preserved.Add(layout + ".v010", first);
-            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2")
+            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v020", initial);
                 preserved[layout] = Encoding.UTF8.GetBytes("<Layout><FormatVersion>3</FormatVersion>" + groups +
                     widgets.Replace("</Widgets>","<Zone><Key>w</Key><Title>天气</Title><Kind>weather</Kind>" +
                         "<RefreshMinutes>15</RefreshMinutes><Paused>true</Paused></Zone></Widgets>") + "</Layout>");
             }
-            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2")
+            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v030", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">3</FormatVersion>",">4</FormatVersion><Theme>glass</Theme><Opacity>20</Opacity>")
                     .Replace("</Widgets>","<Zone><Key>q</Key><Title>快搜</Title><Kind>search</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2")
+            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v040", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">4</FormatVersion>",">5</FormatVersion>")
                     .Replace("</Widgets>","<Zone><Key>p</Key><Title>运单</Title><Kind>parcel</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2")
+            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v050",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">5</FormatVersion>",">6</FormatVersion><WidgetTheme>night</WidgetTheme><WidgetOpacity>30</WidgetOpacity>")
                     .Replace("<Locked>true","<AutoFit>true</AutoFit><Locked>true"));
             }
-            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2")
+            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v051",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">6</FormatVersion>",">7</FormatVersion><Rules><SortRule><Mode>名称包含</Mode><Value>文档</Value><Target>1</Target></SortRule></Rules>"));
             }
-            if (version == "0.6.1" || version == "0.6.2")
+            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v060",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">7</FormatVersion>",">8</FormatVersion>"));
             }
-            if (version == "0.6.2")
+            if (version == "0.6.2" || version == "0.6.3")
             {
                 preserved.Add(layout + ".v061",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">8</FormatVersion>",">9</FormatVersion>"));
+            }
+            if (version == "0.6.3")
+            {
+                preserved.Add(layout + ".v062",preserved[layout]);
+                preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
+                    .Replace(">9</FormatVersion>",">10</FormatVersion>"));
             }
             const string sample = "不可覆盖";
             Action verifyData = delegate {
@@ -432,7 +438,7 @@ namespace LingxiDesk.Setup
                 File.WriteAllBytes(test.App, oldApp);
                 File.WriteAllBytes(test.Uninstaller, oldHelper);
                 File.WriteAllBytes(test.Receipt, receipt);
-                if (version != "0.0.1") VerifyProgramVersions(test, version);
+                if (version != "0.0.1") VerifyProgramVersions(test, version, true);
                 test.Validate(false);
                 // 锁定最后一步的安装记录，使前两个程序已经替换后才失败，核对两个文件和记录都能恢复。
                 refused = false;
@@ -492,12 +498,13 @@ namespace LingxiDesk.Setup
                 throw new IOException("安装后的文件与安装包内容不一致。");
         }
 
-        private static void VerifyProgramVersions(SetupEngine test, string version)
+        // 仅升级测试的旧输入允许早期测试包署名，新安装文件必须使用桌面版发布者。
+        private static void VerifyProgramVersions(SetupEngine test, string version, bool previous = false)
         {
             foreach (string path in new[] { test.App, test.Uninstaller })
             {
                 var info = FileVersionInfo.GetVersionInfo(path);
-                if (info.ProductName != Title || info.CompanyName != "宇之语" || info.FileVersion != version + ".0")
+                if (info.ProductName != Title || (info.CompanyName != "Ricky-HU96" && !(previous && info.CompanyName == "宇之语")) || info.FileVersion != version + ".0")
                     throw new InvalidDataException("安装程序中的文件版本或产品名称不匹配。" + Path.GetFileName(path));
             }
         }

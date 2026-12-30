@@ -39,7 +39,7 @@ namespace LingxiDesk
         internal static double Span(List<Zone> group) { return group.Sum(z=>Height(z))+Gap*(group.Count-1); }
 
         // 为每个标题预留空间。上方展开时收起下方，向下展开时仅按需收起前面各层。
-        internal static void Fit(List<Zone> group,Zone origin,Rect work,int size,Func<Zone,int> count,Zone opening)
+        internal static void Fit(List<Zone> group,Zone origin,Rect work,int size,Func<Zone,int> count,Zone opening,bool hovering=false)
         {
             if (group.Count==0) return;
             double capacity=Math.Max(132,work.Height-8-(group.Count-1)*(48+Gap));
@@ -51,11 +51,26 @@ namespace LingxiDesk
                 int rows=(count(z)+cols-1)/cols;
                 z.FitHeight=Math.Min(capacity,Math.Max(z.MinHeight,60+rows*PanelLayout.CellHeight(size)));
             }
-            if (opening!=null && group.Contains(opening))
+            if (!hovering && opening!=null && group.Contains(opening))
                 foreach (var below in group.Skip(group.IndexOf(opening)+1)) below.Fold=true;
             double top=Math.Max(0,origin.Top);
-            double available=Math.Max(0,work.Height-4-top);
-            foreach (var z in group.Where(z=>!z.Fold && z!=opening).ToList())
+            // 拖放预览可暂借上方空间，先尝试整组上移，再考虑收起其他层。
+            double available=hovering ? work.Height-4 : Math.Max(0,work.Height-4-top);
+            // 落下图标可能增加行数。普通刷新保留展开状态，超高的正文可滚动。
+            if (opening==null)
+            {
+                double excess=Span(group)-Math.Max(available,group.Sum(z=>z.Fold ? 48 : z.MinHeight)+Gap*(group.Count-1));
+                foreach (var part in group.Where(z=>!z.Fold).OrderByDescending(z=>z.FitHeight))
+                {
+                    if (excess<=0) break;
+                    double trim=Math.Min(excess,part.FitHeight-part.MinHeight);
+                    part.FitHeight-=trim; excess-=trim;
+                }
+                available=work.Height-4;
+            }
+            var candidates=group.Where(z=>!z.Fold && z!=opening);
+            if (hovering) candidates=candidates.OrderByDescending(z=>z.FitHeight);
+            foreach (var z in candidates.ToList())
             {
                 if (Span(group)<=available || group.Count(w=>!w.Fold)<=1) break;
                 z.Fold=true;
