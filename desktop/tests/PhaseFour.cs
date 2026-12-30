@@ -53,11 +53,11 @@ namespace LingxiDesk
             });
             Check(Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="会议记录.txt") &&
                 Find<TextBox>(second).Single().Text.Length==0 && !c.Lingxi.Connected,"离线查找或卡片隔离");
-            Fire(first,"灵犀资料");
+            Fire(first,"灵犀搜索");
             Check(entry.Text=="" && !entry.CanUndo && Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="连接灵犀"),
                 "未连接时引导或清空输入失败");
             entry.SelectedText="临时资料检索词";
-            Fire(first,"全电脑");
+            Fire(first,"极速搜索");
             Check(entry.Text=="" && !entry.CanUndo,"切换范围后仍能恢复旧资料检索词");
             entry.Text="资料";
             LayoutTest.Render(first,330,230,Path.Combine(output,"全盘快搜测试.png"));

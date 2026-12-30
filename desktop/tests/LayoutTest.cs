@@ -138,6 +138,7 @@ namespace LingxiDesk
                 Patch64.Run(args[0],path,source);
                 Patch65.Run(args[0],path,source);
                 Patch66.Run(args[0],path,source);
+                Patch68.Run(path);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;

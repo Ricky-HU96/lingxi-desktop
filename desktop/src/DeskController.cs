@@ -44,6 +44,7 @@ namespace LingxiDesk
             TestFolder = test;
             updateFolder=folder;
             storage = new LayoutFile(folder);
+            LoadSearchOptions(folder);
             Model = storage.Load(out LastMessage);
             Home = new Home(this);
             hoverTimer.Tick+=delegate { ShowHover(); };
@@ -94,6 +95,7 @@ namespace LingxiDesk
                     Watch(dir);
             }
             Home.Show();
+            WarmSearch();
             timer.Start();
             Read(true);
         }

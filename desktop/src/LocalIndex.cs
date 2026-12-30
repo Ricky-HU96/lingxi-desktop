@@ -7,25 +7,32 @@ using System.Threading;
 
 namespace LingxiDesk
 {
-    // 未使用外部索引时，第一次输入后才枚举本机文件名。索引不读取正文、不落盘。
-    internal sealed class LocalIndex : IDisposable
+    // 仅索引文件名、路径和目录时间。磁盘读写与变更核对都在后台进行。
+    internal sealed partial class LocalIndex : IDisposable
     {
         sealed class Folder
         {
             internal string Path;
             internal string[] Names;
             internal int DirectoryCount;
+            internal long Stamp;
         }
         readonly object gate=new object();
-        readonly Dictionary<string,Folder> map=new Dictionary<string,Folder>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string,Folder> map=new Dictionary<string,Folder>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> changed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly List<FileSystemWatcher> watchers=new List<FileSystemWatcher>();
         readonly string isolated;
         readonly AutoResetEvent signal=new AutoResetEvent(false);
         volatile bool stopped,building=true;
-        bool started,rebuild;
+        bool started;
+        volatile bool rebuild;
+        Thread worker;
         string[] drives;
-        internal LocalIndex(string folder) { isolated=folder; }
+        internal LocalIndex(string folder,string cache)
+        {
+            isolated=folder;
+            cacheDir=cache;
+        }
 
         string[] Roots()
         {
@@ -48,6 +55,7 @@ namespace LingxiDesk
             lock (gate)
             {
                 if (stopped) return;
+                if (IsCache(path)) return;
                 string parent=Path.GetDirectoryName(path);
                 if (parent!=null) changed.Add(parent);
                 signal.Set();
@@ -70,59 +78,148 @@ namespace LingxiDesk
             catch (Exception) { /* 对不支持通知的卷仍保留可读目录的结果。 */ }
         }
 
-        void Scan(IEnumerable<string> paths)
+        bool IsCache(string path)
+        {
+            return path.Equals(cacheDir,StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith(cacheDir+"\\",StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 用目录树移除失效分支，避免每删除一个目录就遍历整个索引。
+        void RemoveBranch(string path)
+        {
+            var pending=new Stack<string>();
+            pending.Push(path);
+            while (pending.Count>0)
+            {
+                string key=pending.Pop();
+                Folder old;
+                lock (gate)
+                {
+                    if (!map.TryGetValue(key,out old)) continue;
+                    map.Remove(key);
+                }
+                dirty.Add(key);
+                for (int i=0;i<old.DirectoryCount;i++) pending.Push(Path.Combine(key,old.Names[i]));
+            }
+        }
+
+        void Scan(IEnumerable<string> paths,bool verify)
         {
             var queue=new Queue<string>(paths);
+            var checkpoint=System.Diagnostics.Stopwatch.StartNew();
+            var seen=verify ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
             while (!stopped && queue.Count!=0)
             {
+                if (rebuild) return;
+                if (verify && dirty.Count>0 && checkpoint.ElapsedMilliseconds>=30000)
+                {
+                    SaveCache();
+                    checkpoint.Restart();
+                }
                 string dir=queue.Dequeue();
+                if (IsCache(dir) || (verify && !seen.Add(dir))) continue;
                 Folder prior;
                 lock (gate) map.TryGetValue(dir,out prior);
-                var folders=new List<string>();
-                var files=new List<string>();
-                var children=new List<string>();
                 try
                 {
                     var info=new DirectoryInfo(dir);
-                    if ((info.Attributes&FileAttributes.ReparsePoint)!=0) continue;
+                    if (!info.Exists || (info.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)
+                    {
+                        if (prior!=null) RemoveBranch(dir);
+                        continue;
+                    }
+                    // 文件的新增、删除、改名会改变直接父目录的时间。子目录仍需逐级核对。
+                    long stamp=info.LastWriteTimeUtc.Ticks;
+                    if (verify && prior!=null && prior.Path==dir && stamp>0 && prior.Stamp==stamp)
+                    {
+                        Reused++;
+                        for (int i=0;i<prior.DirectoryCount;i++) queue.Enqueue(Path.Combine(dir,prior.Names[i]));
+                        continue;
+                    }
+                    var folders=new List<string>();
+                    var files=new List<string>();
+                    var children=new List<string>();
+                    Scanned++;
                     foreach (var item in info.EnumerateFileSystemInfos())
                     {
-                        if (stopped) return;
+                        if (stopped || rebuild) return;
                         if ((item.Attributes&FileAttributes.Directory)==0) files.Add(item.Name);
-                        else
+                        else if (!IsCache(item.FullName))
                         {
                             folders.Add(item.Name);
                             if ((item.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))==0)
                                 children.Add(item.FullName);
                         }
                     }
+                    if (prior!=null && !verify)
+                    {
+                        var now=new HashSet<string>(children,StringComparer.Ordinal);
+                        for (int i=0;i<prior.DirectoryCount;i++)
+                        {
+                            string old=Path.Combine(dir,prior.Names[i]);
+                            if (!now.Contains(old)) RemoveBranch(old);
+                        }
+                    }
+                    var entry=new Folder { Path=dir,Stamp=stamp,DirectoryCount=folders.Count,Names=folders.Concat(files).ToArray() };
+                    lock (gate)
+                    {
+                        map[dir]=entry;
+                        foreach (string child in children)
+                            if (verify || !map.ContainsKey(child)) queue.Enqueue(child);
+                    }
+                    dirty.Add(dir);
                 }
                 catch (Exception e)
                 {
                     if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException ||
                         e is ArgumentException || e is NotSupportedException)) throw;
-                }
-                if (prior!=null)
-                {
-                    var now=new HashSet<string>(folders,StringComparer.OrdinalIgnoreCase);
-                    foreach (string old in prior.Names.Take(prior.DirectoryCount).Where(n=>!now.Contains(n)))
-                    {
-                        string removed=Path.Combine(dir,old);
-                        lock (gate)
-                        {
-                            foreach (string key in map.Keys.Where(k=>k.Equals(removed,StringComparison.OrdinalIgnoreCase) ||
-                                k.StartsWith(removed+"\\",StringComparison.OrdinalIgnoreCase)).ToList()) map.Remove(key);
-                        }
-                    }
-                }
-                var entry=new Folder { Path=dir,DirectoryCount=folders.Count,Names=folders.Concat(files).ToArray() };
-                lock (gate)
-                {
-                    map[dir]=entry;
-                    foreach (string child in children)
-                        if (!map.ContainsKey(child)) queue.Enqueue(child);
+                    if (prior!=null) RemoveBranch(dir);
                 }
             }
+            if (verify && !stopped && !rebuild)
+            {
+                foreach (string path in map.Keys.Where(k=>!seen.Contains(k)).ToArray()) RemoveBranch(path);
+            }
+        }
+
+        internal bool Busy { get { return building; } }
+
+        internal string Summary
+        {
+            get
+            {
+                lock (gate)
+                {
+                    if (SaveFailed) return "索引未能保存，请检查本机可用空间和目录权限。";
+                    if (building && Restored) return "正在核对变化，已复用 "+Reused.ToString("N0")+" 个目录。";
+                    if (building) return "正在准备索引，已读取 "+map.Count.ToString("N0")+" 个目录。";
+                    return "索引就绪 · "+map.Count.ToString("N0")+" 个目录"+
+                        (Restored ? " · 启动时复用 "+Reused.ToString("N0")+" 个" : "");
+                }
+            }
+        }
+
+        internal void Start()
+        {
+            lock (gate)
+            {
+                if (started || stopped) return;
+                started=true;
+                worker=new Thread(Run) { IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="本机名称索引" };
+                worker.Start();
+            }
+        }
+
+        internal void Rebuild()
+        {
+            lock (gate)
+            {
+                if (stopped) return;
+                building=true;
+                rebuild=true;
+                signal.Set();
+            }
+            Start();
         }
 
         void Run()
@@ -135,33 +232,61 @@ namespace LingxiDesk
                     foreach (var w in watchers) w.Dispose();
                     watchers.Clear();
                     drives=Roots();
-                    lock (gate) { map.Clear(); changed.Clear(); rebuild=false; }
+                    IdentifyDrives();
+                    Scanned=0; Reused=0;
+                    bool force;
+                    lock (gate)
+                    {
+                        force=rebuild;
+                        rebuild=false;
+                        changed.Clear();
+                    }
                     foreach (string root in drives) Watch(root);
-                    Scan(drives);
+                    if (!force) LoadCache();
+                    else
+                    {
+                        Restored=false;
+                        dirty.Clear();
+                        compact=true;
+                        lock (gate) map.Clear();
+                    }
+                    if (stopped) return;
+                    Scan(drives,true);
+                    if (rebuild) continue;
+                    // 初次扫描中途退出也可继续使用已完成的目录，未扫描的分支下次补齐。
+                    if (stopped && Restored) return;
+                    SaveCache();
+                    if (rebuild) continue;
                     building=false;
+                    var saved=System.Diagnostics.Stopwatch.StartNew();
                     while (!stopped)
                     {
                         signal.WaitOne(12000);
-                        if (stopped) return;
+                        if (stopped || rebuild) break;
                         if (!drives.SequenceEqual(Roots())) break;
                         Thread.Sleep(150);
                         string[] work;
                         lock (gate)
                         {
-                            if (rebuild) break;
                             work=changed.Where(map.ContainsKey).ToArray();
                             changed.Clear();
                         }
-                        if (work.Length>0) Scan(work);
+                        if (work.Length>0) Scan(work,false);
+                        if (saved.ElapsedMilliseconds>=10000)
+                        {
+                            SaveCache();
+                            saved.Restart();
+                        }
                     }
+                    if (!rebuild) SaveCache();
                 }
             }
-            catch (Exception) { /* 卷被移除时仍可查询已经完成的部分。 */ }
+            catch (Exception) { SaveFailed=true; }
             finally
             {
                 building=false;
                 foreach (var w in watchers) w.Dispose();
-                lock (gate) { stopped=true; map.Clear(); signal.Dispose(); }
+                lock (gate) { stopped=true; signal.Dispose(); }
             }
         }
 
@@ -208,15 +333,11 @@ namespace LingxiDesk
         internal NamePage Find(string text,int offset,CancellationToken cancel)
         {
             var terms=Regex.Matches(text,"(?:\"[^\"]*\"|[^\\s\"]+)+").Cast<Match>().Select(m=>Term(m.Value)).ToArray();
-            Folder[] snapshot;
             var page=new NamePage();
+            Start();
+            Folder[] snapshot;
             lock (gate)
             {
-                if (!started && !stopped)
-                {
-                    started=true;
-                    new Thread(Run) { IsBackground=true,Priority=ThreadPriority.BelowNormal,Name="本机名称索引" }.Start();
-                }
                 page.Building=building;
                 snapshot=map.Values.ToArray();
             }
@@ -244,12 +365,8 @@ namespace LingxiDesk
                 stopped=true;
                 if (started) signal.Set(); else signal.Dispose();
             }
+            // 正常退出时等待最近的目录变更落盘，上限避免慢盘阻塞关闭。
+            if (worker!=null) worker.Join(1500);
         }
-    }
-
-    internal sealed partial class DeskController
-    {
-        LocalIndex names;
-        internal LocalIndex Names { get { return names ?? (names=new LocalIndex(TestFolder)); } }
     }
 }

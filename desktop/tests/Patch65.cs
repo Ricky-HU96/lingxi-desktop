@@ -74,16 +74,24 @@ namespace LingxiDesk
                 var guide=DeskController.AgendaGuideContent(null,false);
                 LayoutTest.Render(new Border { Background=Brushes.White,Child=guide },574,556,Path.Combine(output,"日程接入教程.png"));
                 Check(Descendants<Button>(guide).Count(b=>(b.ToolTip as string ?? "").StartsWith("https://windhawk.net/"))==2,"官网或插件链接");
-                string[] pages={ "桌面分区","桌面组件","摆放布局" };
+                string[] pages={ "桌面分区","桌面组件","摆放布局","极速搜索" };
                 var root=c.Home.SettingsContent(null,0);
                 foreach (string title in pages)
                 {
                     LayoutTest.Render(root,714,486,Path.Combine(output,"设置-"+title+".png"));
                     Check(Descendants<TextBlock>(root).Count(t=>t.Text==title)==2,"设置导航 "+title);
-                    if (title==pages[2]) break;
+                    if (title==pages.Last()) break;
                     string next=pages[Array.IndexOf(pages,title)+1];
                     Descendants<Button>(root).Single(b=>Descendants<TextBlock>(b).Any(t=>t.Text==next))
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                foreach (string label in new [] { "优先使用 Everything","仅使用内置引擎","自动识别" })
+                {
+                    var button=Descendants<Button>(root).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==label);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    root.UpdateLayout();
+                    Check(c.Engine==(label=="自动识别" ? SearchMode.Auto :
+                        label=="仅使用内置引擎" ? SearchMode.BuiltIn : SearchMode.PreferEverything),"设置未生效 "+label);
                 }
                 var start=new Point(16,16);
                 var size=new Size(320,46);
@@ -107,7 +115,7 @@ namespace LingxiDesk
                 Scroll(c.Windows[note.Key],output,"长便签");
                 Scroll(c.Windows[calendar.Key],output,"月历滚动");
             }
-            Console.WriteLine("通过：0.6.4 升级、月历来源与教程、三页设置导航、组件分组、编辑框与列表滑块。");
+            Console.WriteLine("通过：0.6.4 升级、月历来源与教程、四页设置导航、组件分组、编辑框与列表滑块。");
         }
     }
 }

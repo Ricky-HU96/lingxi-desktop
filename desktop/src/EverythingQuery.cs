@@ -59,7 +59,7 @@ namespace LingxiDesk
             return page;
         }
 
-        static bool Send(IntPtr app,IntPtr receiver,int key,string term,int offset)
+        static bool Send(IntPtr app,IntPtr receiver,int key,string term,int offset,int timeout)
         {
             byte[] query;
             using (var buffer=new MemoryStream())
@@ -75,12 +75,12 @@ namespace LingxiDesk
             {
                 var packet=new Packet { Code=new IntPtr(2),Size=query.Length,Data=pinned.AddrOfPinnedObject() };
                 IntPtr reply;
-                return SendMessageTimeout(app,0x4a,receiver,ref packet,2,900,out reply)!=IntPtr.Zero && reply!=IntPtr.Zero;
+                return SendMessageTimeout(app,0x4a,receiver,ref packet,2,(uint)Math.Min(900,timeout),out reply)!=IntPtr.Zero && reply!=IntPtr.Zero;
             }
             finally { pinned.Free(); }
         }
 
-        internal static async Task<NamePage> Search(string term,int offset,CancellationToken cancel,string instance=null)
+        internal static async Task<NamePage> Search(string term,int offset,CancellationToken cancel,string instance=null,int timeout=1600)
         {
             IntPtr app=FindWindow("EVERYTHING_TASKBAR_NOTIFICATION"+(instance==null ? "" : "_("+instance+")"),null);
             if (app==IntPtr.Zero && instance==null) app=FindWindow("EVERYTHING_TASKBAR_NOTIFICATION_(1.5a)",null);
@@ -111,8 +111,10 @@ namespace LingxiDesk
                         return new IntPtr(1);
                     });
                     var handle=receiver.Handle;
-                    if (!await Task.Run(()=>Send(app,handle,key,term,offset),cancel)) return null;
-                    if (await Task.WhenAny(ready.Task,Task.Delay(1600,cancel))==ready.Task) return await ready.Task;
+                    var timer=Stopwatch.StartNew();
+                    if (!await Task.Run(()=>Send(app,handle,key,term,offset,timeout),cancel)) return null;
+                    int remaining=(int)Math.Max(0,timeout-timer.ElapsedMilliseconds);
+                    if (await Task.WhenAny(ready.Task,Task.Delay(remaining,cancel))==ready.Task) return await ready.Task;
                 }
             }
             catch (Exception) { cancel.ThrowIfCancellationRequested(); }

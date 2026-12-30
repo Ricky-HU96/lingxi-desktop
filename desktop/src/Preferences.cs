@@ -93,11 +93,12 @@ namespace LingxiDesk
 
         internal FrameworkElement SettingsContent(Window window,int initial)
         {
-            string[] names={ "桌面分区","桌面组件","摆放布局" };
-            string[] icons={ "\uE8B7","\uECAA","\uE8A9" };
+            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索" };
+            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721" };
             string[] subtitles={ "统一设置分区。单独调整请打开分区的「…」→「外观」。",
                 "统一设置组件。单独调整请打开组件的「…」→「外观」。",
-                "分区和组件共用。位置已锁定的项目不会参与重新排列。" };
+                "分区和组件共用。位置已锁定的项目不会参与重新排列。",
+                "所有快搜组件共用此设置，灵犀搜索不受影响。" };
             var root=new DockPanel { Background=View.Brush("#FFFFFF") };
             var rail=new StackPanel { Width=156, Background=View.Brush(View.Paper) };
             var heading=View.Text("设置",21,View.Ink,true);
@@ -108,7 +109,8 @@ namespace LingxiDesk
             root.Children.Add(body);
             var bottom=new DockPanel { Margin=new Thickness(0,12,0,0) };
             View.Docked(bottom,View.Button("完成",null,delegate { window.Close(); },true),Dock.Right);
-            bottom.Children.Add(View.Text("更改即时生效，可在整理面板撤销。",12,View.Muted));
+            var tip=View.Text("",12,View.Muted);
+            bottom.Children.Add(tip);
             View.Docked(body,bottom,Dock.Bottom);
             var page=new StackPanel { Margin=new Thickness(0,0,5,0) };
             var scroll=new ScrollViewer { Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
@@ -118,6 +120,7 @@ namespace LingxiDesk
             Action refresh=delegate {
                 for (int i=0;i<tabs.Length;i++)
                     tabs[i].Background=View.Brush(i==current ? "#D5E9FF" : View.Paper);
+                tip.Text=current==3 ? "选择后立即生效，重启后保留。" : "更改即时生效，可在整理面板撤销。";
                 page.Children.Clear();
                 page.Children.Add(View.Text(names[current],20,View.Ink,true));
                 var intro=View.Text(subtitles[current],13,View.Muted);
@@ -171,6 +174,38 @@ namespace LingxiDesk
                     Setting(page,"组件专属选项","点组件右上角「…」切换天气城市、调整便签字号或设置时钟。");
                 }
             }
+            else if (index==3)
+            {
+                Action<SearchMode,string,string> engine=delegate(SearchMode mode,string label,string hint) {
+                    bool selected=c.Engine==mode;
+                    var button=View.Button(selected ? "使用中" : "选用",selected ? "\uE73E" : null,delegate {
+                        if (c.SetEngine(mode)) refresh();
+                        else View.Notice("无法保存搜索设置，请检查本机用户目录的写入权限。");
+                    },selected);
+                    System.Windows.Automation.AutomationProperties.SetName(button,label);
+                    Setting(page,label,hint,button);
+                };
+                engine(SearchMode.Auto,"自动识别","优先查询正在运行的 Everything，响应慢时快速切换到内置引擎。");
+                engine(SearchMode.PreferEverything,"优先使用 Everything","为复杂查询等待更久。客户端不可用时自动用内置引擎。");
+                engine(SearchMode.BuiltIn,"仅使用内置引擎","只查本机索引，关键词不会发送给 Everything。");
+                var state=View.Text("",12,View.Muted);
+                state.TextWrapping=TextWrapping.Wrap;
+                var rebuild=View.Button("重建索引",null,delegate { c.RebuildSearch(); });
+                Setting(page,"内置索引","文件名和路径保存在本机，启动时增量更新。结果不全时可重建。",rebuild);
+                state.Margin=new Thickness(10,9,10,9);
+                page.Children.Add(new Border { Background=View.Brush("#EFF5FC"),CornerRadius=new CornerRadius(7),
+                    Margin=new Thickness(0,10,0,0),Child=state });
+                Action show=delegate {
+                    state.Text=c.IndexSummary;
+                    rebuild.IsEnabled=!c.IndexBusy;
+                };
+                rebuild.Click+=delegate { show(); };
+                var timer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
+                timer.Tick+=delegate { show(); };
+                state.Loaded+=delegate { show(); timer.Start(); };
+                state.Unloaded+=delegate { timer.Stop(); };
+                show();
+            }
             else if (index==2)
             {
                 Setting(page,"对齐辅助线","拖动标题时吸附到边缘或中心，按住 Alt 暂停。",toggle(m.AlignPanels,ToggleAlignment));
@@ -202,7 +237,7 @@ namespace LingxiDesk
             Setting(page,"整理图标","在「桌面分区」点「一键分类」或「新建分区」，检查预览后点「启用桌面整理」。移出分区的图标会回到「未分类」，空时自动隐藏。");
             Setting(page,"只想用组件","到「组件中心」点卡片添加，再选「仅显示组件」保留系统图标。只有「灵犀服务」一组必须连接灵犀。");
             Setting(page,"操作桌面卡片","单击普通卡片标题收放，拖动标题移动。叠放后在标题栏滚动可切换，点序号可选卡，在正文滚动可浏览内容。");
-            Setting(page,"全盘快搜","输入文件名、文件夹名或 *.pdf 搜索本机，右键定位。点箭头收放，折叠后仍能输入。拖动放大镜图标可移动。");
+            Setting(page,"全盘快搜","在「设置 → 极速搜索」选择引擎。输入文件名或 *.pdf 查本机，右键定位。「灵犀搜索」连接后按回车查资料。点箭头收放，折叠后仍能输入。拖放大镜可移动。");
             Setting(page,"组成抽屉","将独立分区拖到另一分区上，覆盖较小一方至少一半，松手后插到它下方。按住 Alt 可只移动。「… → 抽屉模式」可移出。");
             Setting(page,"批量移动与右键","按住 Ctrl 多选、Shift 连选，Ctrl+A 全选本区，Esc 取消。拖动已选图标可一起移动，Shift 加右键打开系统菜单。");
             Setting(page,"撤销与还原","整理面板按 Ctrl+Z 撤销。点「还原系统桌面」或退出可恢复系统图标，保留布局和组件内容。");

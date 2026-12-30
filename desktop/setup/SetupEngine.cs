@@ -16,7 +16,7 @@ namespace LingxiDesk.Setup
     internal sealed class SetupEngine
     {
         internal const string Title = "灵犀桌面整理";
-        internal const string VersionText = "0.6.7";
+        internal const string VersionText = "0.6.8";
         private const string Owner = "LingxiDesk-547eb2c4-ecb7-44b5-9417-432958ba450a";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LingxiDesk";
         private const string AppName = "LingxiDesk.exe";
@@ -429,71 +429,71 @@ namespace LingxiDesk.Setup
                 { layout, initial }, { layout + ".bak", Encoding.UTF8.GetBytes("<Layout><Auto>false</Auto></Layout>") }
             };
             if (version != "0.1.0") preserved.Add(layout + ".v010", first);
-            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v020", initial);
                 preserved[layout] = Encoding.UTF8.GetBytes("<Layout><FormatVersion>3</FormatVersion>" + groups +
                     widgets.Replace("</Widgets>","<Zone><Key>w</Key><Title>天气</Title><Kind>weather</Kind>" +
                         "<RefreshMinutes>15</RefreshMinutes><Paused>true</Paused></Zone></Widgets>") + "</Layout>");
             }
-            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v030", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">3</FormatVersion>",">4</FormatVersion><Theme>glass</Theme><Opacity>20</Opacity>")
                     .Replace("</Widgets>","<Zone><Key>q</Key><Title>快搜</Title><Kind>search</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v040", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">4</FormatVersion>",">5</FormatVersion>")
                     .Replace("</Widgets>","<Zone><Key>p</Key><Title>运单</Title><Kind>parcel</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v050",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">5</FormatVersion>",">6</FormatVersion><WidgetTheme>night</WidgetTheme><WidgetOpacity>30</WidgetOpacity>")
                     .Replace("<Locked>true","<AutoFit>true</AutoFit><Locked>true"));
             }
-            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v051",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">6</FormatVersion>",">7</FormatVersion><Rules><SortRule><Mode>名称包含</Mode><Value>文档</Value><Target>1</Target></SortRule></Rules>"));
             }
-            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v060",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">7</FormatVersion>",">8</FormatVersion>"));
             }
-            if (version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v061",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">8</FormatVersion>",">9</FormatVersion>"));
             }
-            if (version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v062",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">9</FormatVersion>",">10</FormatVersion>"));
             }
-            if (version == "0.6.4" || version == "0.6.5" || version == "0.6.6")
+            if (version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v063",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">10</FormatVersion>",">11</FormatVersion>"));
             }
-            if (version == "0.6.5" || version == "0.6.6")
+            if (version == "0.6.5" || version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v064",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">11</FormatVersion>",">12</FormatVersion>"));
             }
-            if (version == "0.6.6")
+            if (version == "0.6.6" || version == "0.6.7")
             {
                 preserved.Add(layout + ".v065",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])

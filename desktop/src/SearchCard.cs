@@ -12,7 +12,7 @@ using Json = System.Collections.Generic.Dictionary<string,object>;
 
 namespace LingxiDesk
 {
-    // 全电脑搜索按名称实时匹配。资料检索只在明确切换范围并提交时发送本次关键词。
+    // 极速搜索按名称实时匹配。灵犀搜索只在明确切换范围并提交时发送本次关键词。
     internal sealed class SearchCard
     {
         readonly DeskController desk;
@@ -41,13 +41,13 @@ namespace LingxiDesk
             line.Children.Add(search.input);
             // 标题栏只处理编辑区之外的拖动，避免未被编辑器消费的点击冒泡到标题。
             line.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) { e.Handled=true; };
-            var prompt=View.Text("搜索这台电脑",13,View.Muted);
+            var prompt=View.Text("极速搜索",13,View.Muted);
             prompt.IsHitTestVisible=false;
             prompt.Margin=new Thickness(9,0,4,0);
             line.Children.Add(prompt);
             Action label=delegate {
                 prompt.Visibility=search.input.Text.Length==0 && !search.input.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
-                prompt.Text=search.online ? "搜索灵犀资料" : "搜索这台电脑";
+                prompt.Text=search.online ? "灵犀搜索" : "极速搜索";
             };
             search.input.TextChanged+=delegate { label(); };
             search.input.IsKeyboardFocusedChanged+=delegate { label(); };
@@ -58,8 +58,8 @@ namespace LingxiDesk
         {
             desk=c;
             var tabs=View.Row();
-            computer=View.Button("全电脑",null,delegate { Scope(false); },false,true);
-            library=View.Button("灵犀资料",null,delegate { Scope(true); },false,true);
+            computer=View.Button("极速搜索",null,delegate { Scope(false); },false,true);
+            library=View.Button("灵犀搜索",null,delegate { Scope(true); },false,true);
             foreach (var b in new [] { computer,library })
             {
                 b.MinHeight=27; b.Margin=new Thickness(0); b.Padding=new Thickness(8,3,8,3);
@@ -116,8 +116,8 @@ namespace LingxiDesk
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled };
             root.Children.Add(list);
             FrameworkElement owner=compact ? (FrameworkElement)input : root;
-            owner.Loaded+=delegate { c.Lingxi.Changed+=SessionChanged; Reset(); };
-            owner.Unloaded+=delegate { c.Lingxi.Changed-=SessionChanged; Cancel(); HideResults(); };
+            owner.Loaded+=delegate { c.Lingxi.Changed+=SessionChanged; c.EngineChanged+=EngineChanged; Reset(); };
+            owner.Unloaded+=delegate { c.Lingxi.Changed-=SessionChanged; c.EngineChanged-=EngineChanged; Cancel(); HideResults(); };
             WidgetPalette.Choose(computer,true); WidgetPalette.Choose(library,false);
             Reset();
         }
@@ -162,6 +162,7 @@ namespace LingxiDesk
         void HideResults() { if (flyout!=null) flyout.IsOpen=false; }
 
         internal FrameworkElement Content { get { return root; } }
+        void EngineChanged() { if (!online) { Cancel(); Reset(); } }
         void SessionChanged()
         {
             if (online) { Cancel(); ClearHistory(); Reset(); }
@@ -231,7 +232,7 @@ namespace LingxiDesk
                 try
                 {
                     if (delay) await Task.Delay(170,job.Token);
-                    var page=desk.TestFolder==null ? await EverythingQuery.Search(q,offset,job.Token) : null;
+                    var page=await desk.TryExternal(q,offset,job.Token);
                     job.Token.ThrowIfCancellationRequested();
                     if (desk.Closed || pending!=job) return;
                     bool localIndex=page==null;
@@ -242,7 +243,8 @@ namespace LingxiDesk
                         job.Token.ThrowIfCancellationRequested();
                         if (pending!=job) return;
                         results.Children.Clear();
-                        string provider=page.External ? "Everything" : page.Building ? "索引中" : "本机";
+                        string provider=page.External ? "Everything" : page.Building ? (index.Restored ? "本机 · 更新中" : "索引中") : "本机";
+                        if (localIndex && index.SaveFailed) provider+=" · 缓存未保存";
                         status.Text=provider+" · "+page.Total+" 项"+(page.Total>NamePage.Limit ?
                             " · 第 "+(1+offset/NamePage.Limit)+" 页" : page.Total>0 ? " · 右键定位" : "");
                         foreach (var hit in page.Items)
@@ -313,7 +315,7 @@ namespace LingxiDesk
                 results.Children.Clear();
                 var cancel=View.Button("取消搜索",null,delegate { Cancel(); Reset(); });
                 results.Children.Add(cancel);
-                status.Text="正在查询灵犀资料…";
+                status.Text="正在通过灵犀搜索资料…";
                 try
                 {
                     var health=await desk.Lingxi.GetAsync("/health",job.Token);

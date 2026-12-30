@@ -113,17 +113,17 @@ namespace LingxiDesk
                     await Task.Delay(100);
                     Check(input.IsKeyboardFocused && down>before && !input.IsMouseCaptured && Mouse.Captured==null,"再次点击被浮层捕获");
                     var tabs=(StackPanel)((DockPanel)search.Content).Children[0];
-                    Check(tabs.Children.Count==2 && Has(tabs,"全电脑") && Has(tabs,"灵犀资料") && !Has(tabs,"桌面"),"折叠卡片搜索范围错误");
+                    Check(tabs.Children.Count==2 && Has(tabs,"极速搜索") && Has(tabs,"灵犀搜索") && !Has(tabs,"桌面"),"折叠卡片搜索范围错误");
                     var library=(Button)tabs.Children[1];
                     library.Focus();
                     library.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await Task.Delay(80);
-                    Check(input.Text=="" && input.IsKeyboardFocused && search.Content.IsVisible && Has(search.Content,"连接灵犀"),"切换到灵犀资料后状态错误");
+                    Check(input.Text=="" && input.IsKeyboardFocused && search.Content.IsVisible && Has(search.Content,"连接灵犀"),"切换到灵犀搜索后状态错误");
                     var computer=(Button)tabs.Children[0];
                     computer.Focus();
                     computer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await Task.Delay(80);
-                    Check(input.IsKeyboardFocused && search.Content.IsVisible,"切回全电脑后失焦");
+                    Check(input.IsKeyboardFocused && search.Content.IsVisible,"切回极速搜索后失焦");
                     PostMessage(handle,0x102,new IntPtr('b'),new IntPtr(1));
                     for (int i=0;i<30 && !Has(search.Content,"abc中文.txt");i++) await Task.Delay(100);
                     Check(input.Text=="b" && Has(search.Content,"abc中文.txt"),"切换范围后不能输入");
@@ -276,7 +276,7 @@ namespace LingxiDesk
                 "\"name\":\""+name+"\",\"size\":3,\"digest\":\"sha256:"+new string('a',64)+"\",\"browser_download_url\":\""+
                 DeskUpdate.Repository+"/releases/download/v"+v+"/"+name+"\"}]}";
             var test=DeskUpdate.Parse(json);
-            Check(test.Version>new Version("0.6.9") && DeskUpdate.Current.ToString()=="0.6.7","数字版本排序");
+            Check(test.Version>new Version("0.6.9") && DeskUpdate.Current.ToString()=="0.6.8","数字版本排序");
             Reject(()=>DeskUpdate.Parse(json.Replace("false","true")));
             Reject(()=>DeskUpdate.Parse(json.Replace("github.com","example.invalid")));
             Reject(()=>DeskUpdate.Parse(json.Replace("sha256:","")));
