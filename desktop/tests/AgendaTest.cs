@@ -38,7 +38,7 @@ namespace LingxiDesk
             using (var http=new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false })
                 { Timeout=TimeSpan.FromSeconds(16),MaxResponseContentBufferSize=4194304 })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.6.8");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("LingxiDesk/0.7.0");
                 foreach (string uri in new [] { AgendaData.ChinaOff,AgendaData.ChinaWork,AgendaData.Milan })
                 {
                     string kind=AgendaData.Category(uri);

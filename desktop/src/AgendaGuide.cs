@@ -50,7 +50,7 @@ namespace LingxiDesk
             step("02   添加日历来源","在插件设置中填入 HTTPS 日历订阅地址或本机 .ics 文件路径，保存。点右下角的系统时间，确认日历中已有日程，再回到这里点「重新检测」。");
             step("03   给一张月历授权",connect ? "点「继续授权」并确认。两版同时存在时优先使用农历定制版。" :
                 "打开月历右上角「…」，勾选「跟随 Windhawk 日程」并确认。每张月历单独授权，再点一次可关闭。两版共存时优先使用农历定制版。");
-            stack.Children.Add(new Border { Background=View.Brush("#EFF5FC"),CornerRadius=new CornerRadius(8),
+            stack.Children.Add(new Border { Background=Fluent.Card,CornerRadius=new CornerRadius(8),
                 Padding=new Thickness(12,2,12,2),Margin=new Thickness(0,6,0,0),
                 Child=Hint("检测只检查插件配置是否存在。授权后，月历会直接读取文件或请求订阅，日程可能在桌面可见。布局不保存订阅地址或日程内容。") });
             detect();

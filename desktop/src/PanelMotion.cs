@@ -9,7 +9,7 @@ namespace LingxiDesk
     internal sealed partial class ZoneWindow
     {
         // 所有同一帧启动的抽屉共用渲染时间，标题间隔在展开与避让期间也保持一致。
-        internal const double MotionMs=220;
+        internal const double MotionMs=250;
         Rect destination;
         double startHeight,startTop;
         TimeSpan? firstFrame;
@@ -26,7 +26,7 @@ namespace LingxiDesk
         {
             var old=Content as Border;
             bool animate=old!=null && !modifying && !zone.StackHidden &&
-                (controller.ManualFrames || (IsVisible && SystemParameters.ClientAreaAnimation)) &&
+                (controller.ManualFrames || (IsVisible && RuntimeOptions.Animate)) &&
                 (shownFold!=folded || InMotion || (zone.DrawerId!=null && Left==box.Left)) &&
                 (Math.Abs(VisibleHeight-box.Height)>.1 || Math.Abs(Top-box.Top)>.1);
             shownFold=folded;

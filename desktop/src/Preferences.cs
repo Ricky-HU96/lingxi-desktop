@@ -9,7 +9,7 @@ namespace LingxiDesk
     {
         void Preferences(int page)
         {
-            var window=DeskController.ServiceWindow(this,"灵犀桌面 · 设置",730,525);
+            var window=DeskController.ServiceWindow(this,"灵犀桌面 · 设置",810,590);
             window.MinWidth=Math.Min(610,window.Width);
             window.Content=SettingsContent(window,page);
             window.ShowDialog();
@@ -77,7 +77,7 @@ namespace LingxiDesk
             summary.Margin=new Thickness(0,4,0,0);
             labels.Children.Add(summary);
             row.Children.Add(labels);
-            page.Children.Add(new Border { BorderBrush=View.Brush("#E7EDF5"),BorderThickness=new Thickness(0,0,0,1),Child=row });
+            page.Children.Add(new Border { Background=Fluent.Card,BorderBrush=Fluent.Edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Padding=new Thickness(14,0,14,0),Margin=new Thickness(0,3,0,0),Child=row });
         }
 
         static Button Choice(string label,Func<ContextMenu> build,Action refresh)
@@ -93,14 +93,16 @@ namespace LingxiDesk
 
         internal FrameworkElement SettingsContent(Window window,int initial)
         {
-            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索" };
-            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721" };
+            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索","性能与资源","界面与动效" };
+            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721","\uE9D9","\uE790" };
             string[] subtitles={ "统一设置分区。单独调整请打开分区的「…」→「外观」。",
                 "统一设置组件。单独调整请打开组件的「…」→「外观」。",
                 "分区和组件共用。位置已锁定的项目不会参与重新排列。",
-                "所有快搜组件共用此设置，灵犀搜索不受影响。" };
-            var root=new DockPanel { Background=View.Brush("#FFFFFF") };
-            var rail=new StackPanel { Width=156, Background=View.Brush(View.Paper) };
+                "所有快搜组件共用此设置，灵犀搜索不受影响。","按设备内存和搜索频率分配缓存。","仅调整管理窗口，桌面卡片使用各自的主题。" };
+            var root=new DockPanel { Background=Fluent.Paper };
+            WidgetPalette.Shell(root);
+            GlassScroll.Apply(root,RuntimeOptions.Dark,false,false);
+            var rail=new StackPanel { Width=156, Background=Fluent.Paper };
             var heading=View.Text("设置",21,View.Ink,true);
             heading.Margin=new Thickness(24,22,0,18);
             rail.Children.Add(heading);
@@ -119,8 +121,8 @@ namespace LingxiDesk
             var tabs=new Button[names.Length];
             Action refresh=delegate {
                 for (int i=0;i<tabs.Length;i++)
-                    tabs[i].Background=View.Brush(i==current ? "#D5E9FF" : View.Paper);
-                tip.Text=current==3 ? "选择后立即生效，重启后保留。" : "更改即时生效，可在整理面板撤销。";
+                    tabs[i].Background=i==current ? Fluent.Active : System.Windows.Media.Brushes.Transparent;
+                tip.Text=current>=3 ? "选择后立即生效，重启后保留。" : "更改即时生效，可在整理面板撤销。";
                 page.Children.Clear();
                 page.Children.Add(View.Text(names[current],20,View.Ink,true));
                 var intro=View.Text(subtitles[current],13,View.Muted);
@@ -132,7 +134,7 @@ namespace LingxiDesk
             for (int i=0;i<names.Length;i++)
             {
                 int index=i;
-                tabs[i]=View.Button(names[i],icons[i],delegate { current=index; refresh(); scroll.ScrollToTop(); },false,true);
+                tabs[i]=View.Button(names[i],icons[i],delegate { current=index; refresh(); scroll.ScrollToTop(); if (scroll.IsVisible) Fluent.Enter(scroll); },false,true);
                 tabs[i].Margin=new Thickness(12,0,12,6);
                 tabs[i].Height=40;
                 rail.Children.Add(tabs[i]);
@@ -147,9 +149,9 @@ namespace LingxiDesk
                 while (page.Children.Count>2) page.Children.RemoveAt(page.Children.Count-1);
                 SettingsRows(page,index,window);
             };
-            Func<bool,Action,Button> toggle=(on,apply)=>View.Button(on ? "已开启" : "已关闭",null,delegate {
+            Func<bool,Action,Button> toggle=(on,apply)=>Fluent.Switch(on,delegate {
                 apply(); refresh();
-            },on);
+            });
             var m=c.Model;
             if (index<2)
             {
@@ -158,7 +160,7 @@ namespace LingxiDesk
                 var theme=Appearance.All.FirstOrDefault(a=>a.Id==m.StyleId(widgets)) ?? Appearance.All[0];
                 Setting(page,"主题","更换会覆盖这类项目单独设置的主题。",
                     Choice(theme.Name,delegate { var menu=new ContextMenu(); c.FillThemes(menu,null,widgets); return menu; },refresh));
-                Setting(page,"背景不透明度","液态玻璃随数值增加磨砂。0% 仅保留轮廓和内容。",Choice(m.Alpha(widgets)+"%",()=>OpacityChoices(widgets),refresh));
+                Setting(page,"背景不透明度","晶透随数值增加磨砂。0% 仅保留轮廓和内容。",Choice(m.Alpha(widgets)+"%",()=>OpacityChoices(widgets),refresh));
                 Setting(page,"低不透明度文字","背景不透明度为 55% 或更低时生效。",
                     Choice(ink=="light" ? "浅色文字" : ink=="dark" ? "深色文字" : "自动适应壁纸",()=>InkChoices(widgets),refresh));
                 if (!widgets)
@@ -188,12 +190,16 @@ namespace LingxiDesk
                 engine(SearchMode.Auto,"自动识别","优先查询正在运行的 Everything，响应慢时快速切换到内置引擎。");
                 engine(SearchMode.PreferEverything,"优先使用 Everything","为复杂查询等待更久。客户端不可用时自动用内置引擎。");
                 engine(SearchMode.BuiltIn,"仅使用内置引擎","只查本机索引，关键词不会发送给 Everything。");
+                Setting(page,"尝试启动 Everything","仅在优先模式下尝试启动默认安装目录中的客户端。",toggle(RuntimeOptions.StartEverything,delegate {
+                    RuntimeOptions.StartEverything=!RuntimeOptions.StartEverything;
+                    RuntimeOptions.Save(); c.StartEverythingIfRequested();
+                }));
                 var state=View.Text("",12,View.Muted);
                 state.TextWrapping=TextWrapping.Wrap;
                 var rebuild=View.Button("重建索引",null,delegate { c.RebuildSearch(); });
-                Setting(page,"内置索引","文件名和路径保存在本机，启动时增量更新。结果不全时可重建。",rebuild);
+                Setting(page,"内置索引","文件名和路径保存在本机，按需加载并增量更新。结果不全时可重建。",rebuild);
                 state.Margin=new Thickness(10,9,10,9);
-                page.Children.Add(new Border { Background=View.Brush("#EFF5FC"),CornerRadius=new CornerRadius(7),
+                page.Children.Add(new Border { Background=Fluent.Active,CornerRadius=new CornerRadius(7),
                     Margin=new Thickness(0,10,0,0),Child=state });
                 Action show=delegate {
                     state.Text=c.IndexSummary;
@@ -206,13 +212,54 @@ namespace LingxiDesk
                 state.Unloaded+=delegate { timer.Stop(); };
                 show();
             }
+            else if (index==4)
+            {
+                string[] labels={"节能","均衡","性能"};
+                string[] tips={"文件名缓存上限 2 MB，降低后台检查频率和磨砂采样分辨率。",
+                    "文件名缓存上限 12 MB，适合日常使用。","文件名缓存上限 48 MB，适合频繁搜索，使用更精细的磨砂采样。"};
+                for (int i=0;i<3;i++)
+                {
+                    int choice=i;
+                    bool on=i==RuntimeOptions.Mode;
+                    Setting(page,labels[i],tips[i],View.Button(on ? "使用中" : "选用",null,delegate {
+                        RuntimeOptions.Mode=choice;
+                        RuntimeOptions.Save();
+                        c.ApplyProfile();
+                        if (window!=null) Fluent.Paint(window);
+                        Fluent.Paint(this);
+                        refresh();
+                    },on));
+                }
+                Setting(page,"当前索引",c.IndexSummary+"。缓存上限仅指常用文件名数据，不包括目录、界面等内存。");
+            }
+            else if (index==5)
+            {
+                string[] modes={"跟随系统","浅色","深色"};
+                Setting(page,"窗口外观","更改导航、设置和对话框的配色。",Choice(modes[RuntimeOptions.Follow ? 0 : RuntimeOptions.Dark ? 2 : 1],delegate {
+                    var menu=new ContextMenu();
+                    for (int i=0;i<3;i++)
+                    {
+                        int option=i;
+                        View.Menu(menu,modes[i],delegate {
+                            RuntimeOptions.Follow=option==0;
+                            RuntimeOptions.Dark=option==0 ? RuntimeOptions.SystemDark() : option==2;
+                            RuntimeOptions.Save();
+                            Repaint();
+                            if (window!=null) { Fluent.Paint(window); window.Content=SettingsContent(window,index); }
+                        },RuntimeOptions.Follow ? i==0 : i==(RuntimeOptions.Dark ? 2 : 1));
+                    }
+                    return menu;
+                },refresh));
+                Setting(page,"减少动画","关闭页面切换、悬停、抽屉和收放过渡。始终尊重系统关闭动画的设置。",
+                    toggle(RuntimeOptions.Reduce,delegate { RuntimeOptions.Reduce=!RuntimeOptions.Reduce; RuntimeOptions.Save(); }));
+            }
             else if (index==2)
             {
-                Setting(page,"对齐辅助线","拖动标题时吸附到边缘或中心，按住 Alt 暂停。",toggle(m.AlignPanels,ToggleAlignment));
+                Setting(page,"对齐辅助线","移动与缩放时对齐边缘、中心、尺寸和间距。按住 Alt 暂停。",toggle(m.AlignPanels,ToggleAlignment));
                 Setting(page,"布局模板","保存当前桌面、恢复布局或套用预设。",
                     View.Button("管理模板",null,delegate { c.PresetMenu(page); refresh(); }));
                 Setting(page,"重新排列",c.WidgetsOnly ? "将未锁定的组件放回主屏幕。" : "将未锁定的分区与组件放回主屏幕。",
-                    View.Button("重新排列",null,delegate { c.Arrange(); Status("已将未锁定的项目排回主屏幕。"); window.Close(); }));
+                    View.Button("重新排列",null,delegate { c.Arrange(); Status("已将未锁定的项目排回主屏幕。"); if (window!=this) window.Close(); }));
                 Setting(page,"抽屉与叠放","拖动独立分区覆盖另一分区即可组成抽屉。把一个组件拖到另一个上面，最多可叠放 9 个。");
             }
         }
@@ -226,7 +273,7 @@ namespace LingxiDesk
 
         internal static FrameworkElement HelpContent(Window window)
         {
-            var root=new DockPanel { Background=View.Brush("#FFFFFF"),Margin=new Thickness(26,20,22,14) };
+            var root=new DockPanel { Background=Fluent.Paper,Margin=new Thickness(26,20,22,14) };
             var foot=new DockPanel { Margin=new Thickness(0,10,0,0) };
             View.Docked(foot,View.Button("知道了",null,delegate { window.Close(); },true),Dock.Right);
             foot.Children.Add(View.Button("月历日程接入教程",null,delegate { DeskController.AgendaGuide(window); },false,true));
@@ -241,7 +288,7 @@ namespace LingxiDesk
             Setting(page,"组成抽屉","将独立分区拖到另一分区上，覆盖较小一方至少一半，松手后插到它下方。按住 Alt 可只移动。「… → 抽屉模式」可移出。");
             Setting(page,"批量移动与右键","按住 Ctrl 多选、Shift 连选，Ctrl+A 全选本区，Esc 取消。拖动已选图标可一起移动，Shift 加右键打开系统菜单。");
             Setting(page,"撤销与还原","整理面板按 Ctrl+Z 撤销。点「还原系统桌面」或退出可恢复系统图标，保留布局和组件内容。");
-            Setting(page,"获取新版","在主面板右下角或托盘菜单打开「关于软件」，点「检查更新」。");
+            Setting(page,"获取新版","在主面板左下角或托盘菜单打开「关于软件」，点「检查更新」。");
             return root;
         }
     }

@@ -119,8 +119,8 @@ namespace LingxiDesk
             });
             if (item.Archived) View.Menu(menu,"删除运单",delegate {
                 if (desk.TestFolder!=null) return;
-                if (MessageBox.Show("从本机清单删除「"+item.Company+" · "+item.Tail+"」？历史布局备份可能保留此记录。",
-                    "删除运单",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                if (!View.Confirm(null,"从本机清单删除「"+item.Company+" · "+item.Tail+"」？历史布局备份可能保留此记录。",
+                    "删除运单","删除")) return;
                 zone.Parcels.Remove(item);
                 desk.SaveLater(); ShowList(true);
             });

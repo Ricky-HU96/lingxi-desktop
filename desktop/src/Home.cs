@@ -28,23 +28,20 @@ namespace LingxiDesk
         {
             c = controller;
             Title = "灵犀桌面整理"; Icon = View.AppIcon;
-            Width = Math.Min(976, SystemParameters.WorkArea.Width-24);
-            Height = Math.Min(710, SystemParameters.WorkArea.Height-28);
+            Width = Math.Min(1100, SystemParameters.WorkArea.Width-24);
+            Height = Math.Min(760, SystemParameters.WorkArea.Height-28);
             MinWidth = Math.Min(760, Width); MinHeight = Math.Min(470, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen; FontFamily = View.Font;
             UseLayoutRounding = true;
-            Background = View.Brush(View.Paper);
+            Fluent.Attach(this);
             var root = new DockPanel();
-            Content = root;
-            View.Docked(root, new Border { Background = Brushes.White, Padding = new Thickness(26,22,26,20), Child = top }, Dock.Top);
-            View.Docked(root, commands, Dock.Top).Margin = new Thickness(24,16,24,10);
+            BuildShell(root);
+            View.Docked(root, new Border { Padding = new Thickness(25,23,25,12), Child = top }, Dock.Top);
+            View.Docked(root, commands, Dock.Top).Margin = new Thickness(24,6,24,10);
             var bottom = new DockPanel();
             var exit = View.Button("退出", "\uE7E8", c.Quit, false, true);
             exit.Margin = new Thickness(8,0,0,0);
             View.Docked(bottom, exit, Dock.Right);
-            var ver = View.Button("关于软件  ·  "+DeskUpdate.Current.ToString(3),null,c.About,false,true);
-            ver.ToolTip="查看版本和检查更新";
-            View.Docked(bottom, ver, Dock.Right);
             var footer = new Grid();
             footer.Children.Add(status);
             picked.Margin = new Thickness(0,0,14,0);
@@ -60,12 +57,17 @@ namespace LingxiDesk
             picking.Children.Add(View.Button("取消选择",null,c.ClearPicks,false,true));
             footer.Children.Add(picking);
             bottom.Children.Add(footer);
-            View.Docked(root,new Border { Child = bottom, Background = Brushes.White, BorderBrush = View.Brush("#DFE7F1"),
+            View.Docked(root,new Border { Child = bottom, BorderBrush = Fluent.Edge,
                 BorderThickness = new Thickness(0,1,0,0), Padding = new Thickness(26,7,18,7) }, Dock.Bottom);
             scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(18,0,18,14) };
             root.Children.Add(scroll);
-            SizeChanged += delegate { groups.Columns = ActualWidth >= 1330 ? 3 : ActualWidth < 720 ? 1 : 2; };
+            SizeChanged += delegate { groups.Columns = ActualWidth >= 1430 ? 3 : ActualWidth < 790 ? 1 : 2; };
+            IsVisibleChanged+=delegate {
+                if (c.TestFolder!=null) return;
+                if (!IsVisible) { body.Children.Clear(); groups.Children.Clear(); }
+                else if (body.Children.Count==0) Refresh();
+            };
             KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Escape) { c.ClearPicks(); e.Handled = true; }
                 if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && !(e.OriginalSource is TextBoxBase)) { c.Undo(); e.Handled = true; }
@@ -81,10 +83,7 @@ namespace LingxiDesk
         internal void Status(string value) { status.Text = value; status.ToolTip = value; }
         internal void Switch(bool widgets)
         {
-            c.ClearPicks();
-            WidgetsPage = widgets;
-            Refresh();
-            scroll.ScrollToTop();
+            Navigate(widgets ? 2 : 1);
         }
 
         internal void ScrollLast()
@@ -103,7 +102,7 @@ namespace LingxiDesk
                 var z = c.Model.Find(c.Model.For(id));
                 return z != null && z.Type != Layout.Inbox;
             });
-            if (multi != null) multi.Background = c.Picking ? View.Brush("#D4EBFF") : Brushes.White;
+            if (multi != null) multi.Background = c.Picking ? Fluent.Active : Fluent.Card;
         }
 
         internal void UpdateUndo()
@@ -127,6 +126,8 @@ namespace LingxiDesk
         internal void Refresh()
         {
             top.Children.Clear(); commands.Children.Clear(); body.Children.Clear(); groups.Children.Clear();
+            if (c.TestFolder==null && IsLoaded && !IsVisible) return;
+            Highlight();
             var zones = c.VisibleZones();
             var widgets = c.Model.Widgets.Where(w => !w.Archived && WidgetCatalog.Known(w.Kind)).ToList();
             multi = null;
@@ -141,22 +142,23 @@ namespace LingxiDesk
                 hide.VerticalAlignment = VerticalAlignment.Center;
                 View.Docked(top, hide, Dock.Right);
             }
-            var switcher = View.Button(WidgetsPage ? "返回分区" : "组件中心", WidgetsPage ? "\uE72B" : "\uECAA", delegate { Switch(!WidgetsPage); });
-            switcher.VerticalAlignment = VerticalAlignment.Center;
-            View.Docked(top,switcher,Dock.Right);
-            var mark = new Image { Width = 48, Height = 48, Source = View.AppIcon, Margin = new Thickness(0,0,16,0) };
-            View.Docked(top, mark);
             var headings = new StackPanel();
             var headline = View.Row();
-            headline.Children.Add(View.Text(WidgetsPage ? "组件中心" : "桌面分区", 23, View.Ink, true));
+            headline.Children.Add(View.Text(pages[section], 26, View.Ink, true));
             headline.Children.Add(new Border { Background = View.Brush(c.Active ? "#DCF6EE" : "#E7F1FD"),
                 CornerRadius = new CornerRadius(10), Padding = new Thickness(10,3,10,3), Margin = new Thickness(12,1,0,0),
-                VerticalAlignment = VerticalAlignment.Center, Child = View.Text(c.WidgetsOnly ? "仅组件" : c.Active ? "已启用" : "预览中", 12, c.Active ? "#086756" : View.Blue, true) });
+                VerticalAlignment = VerticalAlignment.Center, Child = View.Text(c.WidgetsOnly ? "仅组件" : c.Active ? "已启用" : "预览中", 12, c.Active ? "#086756" : "#135699", true) });
             headings.Children.Add(headline);
             var hint = View.Text(c.Ready ? c.Items.Count + " 个图标  ·  " + zones.Count + " 个分区  ·  " +
                 widgets.Count + " 个组件" : "正在读取桌面图标…", 13, View.Muted);
             hint.Margin = new Thickness(0,5,0,0);
             headings.Children.Add(hint); top.Children.Add(headings);
+            if (section!=1 && section!=2)
+            {
+                UpdatePicks();
+                SpecialPage(zones,widgets);
+                return;
+            }
             if (!WidgetsPage)
             {
                 commands.Children.Add(View.Button("新建分区", "\uE8F4", delegate {
@@ -189,8 +191,6 @@ namespace LingxiDesk
             UpdateUndo();
             commands.Children.Add(undo);
             if (!WidgetsPage) commands.Children.Add(View.Button("刷新", "\uE72C", delegate { Status("正在刷新…"); c.Read(true); }));
-            commands.Children.Add(View.Button("设置","\uE713",delegate { Preferences(WidgetsPage ? 1 : 0); }));
-            commands.Children.Add(View.Button("使用帮助","\uE897",Help,false,true));
             foreach (Button button in commands.Children)
             {
                 button.Margin = new Thickness(0,0,7,5);

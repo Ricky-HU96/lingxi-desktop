@@ -130,7 +130,7 @@ namespace LingxiDesk
         [DllImport("user32.dll", EntryPoint="SetWindowLongW")] static extern int SetLong(IntPtr hwnd, int index, int style);
         readonly DeskController controller;
         Zone zone;
-        string widgetStyle;
+        string widgetStyle,surfaceId;
         bool dismissing, modifying;
         IntPtr handle;
 
@@ -199,6 +199,9 @@ namespace LingxiDesk
             var panel = ZoneCard.Build(controller, zone, this);
             if (offset > 0 && panel.Tag is ScrollViewer) ((ScrollViewer)panel.Tag).ScrollToVerticalOffset(offset);
             Present(panel,PlacementGrid.Resolve(view),view.Fold);
+            var id=Appearance.For(controller.Model,z).Id;
+            if (IsVisible && surfaceId!=null && surfaceId!=id) Fluent.Enter(panel,250,0);
+            surfaceId=id;
         }
 
         void Record()
@@ -291,15 +294,35 @@ namespace LingxiDesk
             var grip = new Thumb { Width = 19, Height = 19, Cursor = Cursors.SizeNWSE,
                 VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right,
                 Background = Brushes.Transparent, Opacity = 0, ToolTip = "拖动调整大小" };
-            grip.DragStarted += delegate { FinishMotion(); controller.Remember(); modifying = true; };
-            grip.DragDelta += delegate(object s, DragDeltaEventArgs e) {
-                var area = PlacementGrid.Area(Screen.FromHandle(handle));
-                zone.AutoFit=false;
+            AlignmentGuides guides=null;
+            Point origin=new Point();
+            double startWidth=0,startHeight=0,minWidth=0,minHeight=0;
+            bool fit=false;
+            Action cleanup=delegate { if (guides!=null) guides.Dispose(); guides=null; };
+            grip.DragStarted+=delegate {
+                FinishMotion(); controller.Remember(); modifying=true;
                 var members=controller.Model.Members(zone);
-                Width = Math.Max(members.Max(m=>m.MinWidth), Math.Min(area.Right-Left, Width + e.HorizontalChange));
-                Height = Math.Max(members.Max(m=>m.MinHeight), Math.Min(area.Bottom-Top, Height + e.VerticalChange));
+                minWidth=members.Max(m=>m.MinWidth); minHeight=members.Max(m=>m.MinHeight);
+                fit=zone.AutoFit; startWidth=Width; startHeight=Height;
+                origin=Mouse.GetPosition(this);
+                if (controller.Model.AlignPanels) guides=new AlignmentGuides(handle,controller,zone,true);
             };
-            grip.DragCompleted += delegate { Record(); };
+            grip.DragDelta+=delegate {
+                var point=Mouse.GetPosition(this);
+                var area=PlacementGrid.Area(Screen.FromHandle(handle));
+                zone.AutoFit=false;
+                double w=Math.Max(minWidth,Math.Min(area.Right-Left,startWidth+point.X-origin.X));
+                double h=Math.Max(minHeight,Math.Min(area.Bottom-Top,startHeight+point.Y-origin.Y));
+                var rect=new Rect(Left,Top,w,h);
+                if (guides!=null) rect=guides.Apply(rect,area,true,minWidth,minHeight);
+                Width=rect.Width; Height=rect.Height;
+            };
+            grip.DragCompleted+=delegate(object sender,DragCompletedEventArgs args) {
+                cleanup();
+                if (args.Canceled) { Width=startWidth; Height=startHeight; zone.AutoFit=fit; }
+                Record();
+            };
+            grip.Unloaded+=delegate { cleanup(); };
             return grip;
         }
     }
@@ -372,7 +395,7 @@ namespace LingxiDesk
             Action<double> contrast=null;
             if (opacity<=.55)
             {
-                if (!desktop) WidgetPalette.Contrast(surface,theme,opacity,246,z.InkOverride);
+                if (!desktop) WidgetPalette.Contrast(surface,theme,opacity,RuntimeOptions.Dark ? 40 : 246,ink);
                 else if (ink=="light" || ink=="dark") WidgetPalette.Contrast(surface,theme,opacity,0,ink);
                 else contrast=light=>WidgetPalette.Contrast(surface,theme,opacity,light,null);
             }
@@ -387,7 +410,7 @@ namespace LingxiDesk
             grid.Children.Add(dock);
             var header = new DockPanel { Margin = new Thickness(12, 0, 7, 0), Height = 46, LastChildFill = true };
             var top = new Border { CornerRadius = folded && desktop ? new CornerRadius(13) : new CornerRadius(13,13,0,0),
-                Background = theme.Id=="classic" ? (Brush)View.Brush(View.Tints[z.Tint], (desktop ? .78 : .7)*opacity*opacity) : Brushes.Transparent, Child = header };
+                Background = Brushes.Transparent, Child = header };
             View.Docked(dock, top, Dock.Top);
             var more = View.Tool("\uE712", z.IsWidget ? "组件设置" : "分区设置", delegate { });
             more.Click += delegate { c.ZoneOptions(z, more); };

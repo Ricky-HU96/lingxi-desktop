@@ -80,6 +80,12 @@ namespace LingxiDesk
             finally { pinned.Free(); }
         }
 
+        internal static bool Available()
+        {
+            return FindWindow("EVERYTHING_TASKBAR_NOTIFICATION",null)!=IntPtr.Zero ||
+                FindWindow("EVERYTHING_TASKBAR_NOTIFICATION_(1.5a)",null)!=IntPtr.Zero;
+        }
+
         internal static async Task<NamePage> Search(string term,int offset,CancellationToken cancel,string instance=null,int timeout=1600)
         {
             IntPtr app=FindWindow("EVERYTHING_TASKBAR_NOTIFICATION"+(instance==null ? "" : "_("+instance+")"),null);

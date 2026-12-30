@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -225,7 +226,7 @@ namespace LingxiDesk
                 image.Freeze();
                 lock (Icons)
                 {
-                    if (Icons.Count >= 1024) Icons.Clear();
+                    if (Icons.Count >= 384) foreach (var stale in Icons.OrderBy(x=>x.Value.Until).Take(64).Select(x=>x.Key).ToList()) Icons.Remove(stale);
                     Icons[key] = new CachedIcon { Image = image, Until = DateTime.UtcNow.AddMinutes(2) };
                 }
                 return image;

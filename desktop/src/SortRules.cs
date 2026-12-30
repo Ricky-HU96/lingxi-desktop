@@ -89,6 +89,7 @@ namespace LingxiDesk
         internal RuleEditor(DeskController controller,Window dialog)
         {
             desk=controller; owner=dialog;
+            WidgetPalette.Edit(value);
             rules=desk.Model.Rules.Select(r=>r.Copy()).ToList();
             zones=desk.Model.Zones.Where(z=>z.Type!=Layout.Inbox).ToList();
             var bottom=View.Row();
@@ -174,7 +175,7 @@ namespace LingxiDesk
             foreach (var r in rules)
             {
                 var row=new DockPanel { Margin=new Thickness(9,5,6,5) };
-                list.Children.Add(new Border { Background=View.Brush(View.Paper),CornerRadius=new CornerRadius(9),
+                list.Children.Add(new Border { Background=Fluent.Card,CornerRadius=new CornerRadius(9),
                     Child=row,Margin=new Thickness(0,0,4,5) });
                 View.Docked(row,View.Tool("\uE74D","移除规则",delegate {
                     if (editing==r) Clear(); rules.Remove(r); Draw();

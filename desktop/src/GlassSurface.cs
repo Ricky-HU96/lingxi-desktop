@@ -23,10 +23,10 @@ namespace LingxiDesk
         internal static Brush Fill(int tint, double opacity)
         {
             var fill = new LinearGradientBrush { StartPoint=new Point(.14,0), EndPoint=new Point(.87,1),Opacity=opacity };
-            fill.GradientStops.Add(new GradientStop(Tone("#FFFFFF",164),0));
+            fill.GradientStops.Add(new GradientStop(Tone("#E9FAFF",188),0));
             fill.GradientStops.Add(new GradientStop(Tone(View.Tints[tint],124),.36));
-            fill.GradientStops.Add(new GradientStop(Tone("#F9FEFF",85),.66));
-            fill.GradientStops.Add(new GradientStop(Tone(View.Tints[tint],153),1));
+            fill.GradientStops.Add(new GradientStop(Tone("#F9FEFF",58),.66));
+            fill.GradientStops.Add(new GradientStop(Tone("#B3DCEF",131),1));
             fill.Freeze();
             return fill;
         }
@@ -104,7 +104,7 @@ namespace LingxiDesk
             lip.Freeze();
             Layer(grid,shade,lip,2,inner);
             var edge=new LinearGradientBrush { StartPoint=new Point(.19,1), EndPoint=new Point(.83,0) };
-            edge.GradientStops.Add(new GradientStop(Tone("#DBF6FF",152),0));
+            edge.GradientStops.Add(new GradientStop(Tone("#A3DFFF",188),0));
             edge.GradientStops.Add(new GradientStop(Tone("#FFFFFF",0),.24));
             edge.GradientStops.Add(new GradientStop(Tone("#FFFFFF",0),.76));
             edge.GradientStops.Add(new GradientStop(Tone("#FFFFFF",132),1));
@@ -114,11 +114,11 @@ namespace LingxiDesk
             var glint = new RadialGradientBrush { RadiusX=.55, RadiusY=.95,Opacity=opacity };
             var initial=new Point(.86,-.08);
             glint.Center = glint.GradientOrigin = initial;
-            glint.GradientStops.Add(new GradientStop(Tone("#FFFFFF",108),0));
+            glint.GradientStops.Add(new GradientStop(Tone("#FFFFFF",142),0));
             glint.GradientStops.Add(new GradientStop(Tone("#FFFFFF",0),1));
             Layer(grid,glint,null,0,inner);
             // 仅指针移动时更新反光位置，桌面空闲时不持续绘制。
-            if (!interactive || SystemParameters.HighContrast || !SystemParameters.ClientAreaAnimation) return;
+            if (!interactive || SystemParameters.HighContrast || !RuntimeOptions.Animate || RuntimeOptions.Mode==0) return;
             frame.MouseMove += delegate(object sender, MouseEventArgs e) {
                 if (frame.ActualWidth <= 0 || frame.ActualHeight <= 0) return;
                 var p=e.GetPosition(frame);

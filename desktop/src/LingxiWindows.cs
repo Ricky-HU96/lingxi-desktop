@@ -17,7 +17,7 @@ namespace LingxiDesk
                 Background=View.Brush("#FFFFFF"), WindowStartupLocation=WindowStartupLocation.CenterScreen };
             if (owner!=null && owner.IsVisible)
             { window.Owner=owner; window.WindowStartupLocation=WindowStartupLocation.CenterOwner; }
-            return window;
+            return Fluent.Attach(window);
         }
 
         static TextBlock Hint(string text)
@@ -52,7 +52,7 @@ namespace LingxiDesk
             links.Children.Add(DeploymentLink("部署指南","\uE8A5",LingxiClient.Deployment));
             links.Children.Add(DeploymentLink("GitHub 仓库","\uE8A7",LingxiClient.Repository));
             panel.Children.Add(links);
-            return new Border { Background=View.Brush("#EEF6FF"),CornerRadius=new CornerRadius(12),
+            return new Border { Background=Fluent.Card,CornerRadius=new CornerRadius(12),
                 Padding=new Thickness(14,11,14,10),Child=panel,Margin=new Thickness(0,12,0,4) };
         }
 
@@ -77,6 +77,10 @@ namespace LingxiDesk
             stack.Children.Add(url);
             var name=new TextBox { Padding=new Thickness(8),FontSize=14 };
             var password=new PasswordBox { Padding=new Thickness(8),FontSize=14 };
+            WidgetPalette.Edit(url); WidgetPalette.Edit(name);
+            password.Background=Fluent.Card;
+            password.Foreground=View.Brush(RuntimeOptions.Dark ? "#FFFFFF" : View.Ink);
+            password.BorderBrush=Fluent.Edge;
             if (!connected)
             {
                 stack.Children.Add(Hint("账号 · 支持访客的服务可留空")); stack.Children.Add(name);
@@ -111,7 +115,7 @@ namespace LingxiDesk
                 {
                     if (stop.IsCancellationRequested) return;
                     state.Text=ex is InvalidOperationException ? ex.Message : "无法建立会话，请检查账号或服务状态。";
-                    state.Foreground=View.Brush("#A33D26");
+                    state.Foreground=View.Brush(RuntimeOptions.Dark ? "#FFA191" : "#A33D26");
                     state.BringIntoView();
                     submit.IsEnabled=url.IsEnabled=name.IsEnabled=password.IsEnabled=true;
                     password.Clear();
@@ -130,6 +134,7 @@ namespace LingxiDesk
             var status=View.Docked(root,Hint("正在读取授权范围内的正文…"),Dock.Top);
             var body=new TextBox { TextWrapping=TextWrapping.Wrap,FontSize=15,IsReadOnly=true,Padding=new Thickness(12),
                 VerticalScrollBarVisibility=ScrollBarVisibility.Auto, BorderBrush=View.Brush("#DBE7F2") };
+            WidgetPalette.Edit(body);
             root.Children.Add(body);
             var cancel=new CancellationTokenSource();
             Action clear=delegate { body.Clear(); window.Close(); };

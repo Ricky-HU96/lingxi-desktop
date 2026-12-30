@@ -21,10 +21,10 @@ namespace LingxiDesk
     internal sealed class Appearance
     {
         internal readonly string Id, Name;
+        // 持久化标识兼容旧布局及用户保存的模板。
         internal static readonly Appearance[] All = {
-            new Appearance("mist", "柔雾"), new Appearance("glow", "流光"),
-            new Appearance("linen", "暖白"), new Appearance("night", "夜幕"),
-            new Appearance("glass", "液态玻璃"), new Appearance("classic", "经典分栏")
+            new Appearance("mist","云境"), new Appearance("glow","深海"), new Appearance("glass","晶透"),
+            new Appearance("linen","素织"), new Appearance("night","玄岩"), new Appearance("classic","山岚")
         };
         Appearance(string id, string name) { Id = id; Name = name; }
         internal static Appearance For(Layout layout, Zone z)
@@ -32,35 +32,13 @@ namespace LingxiDesk
             string key = z.Theme ?? layout.StyleId(z.IsWidget);
             return All.FirstOrDefault(p=>p.Id==key) ?? All[0];
         }
-        internal bool Dark { get { return Id=="night"; } }
+        internal bool Dark { get { return Id=="night" || Id=="glow"; } }
         internal bool Glass { get { return Id=="glass"; } }
 
         internal Brush Surface(int tint, double opacity)
         {
             if (Glass) return GlassSurface.Fill(tint,opacity);
-            if (Id=="classic") return View.Brush("#FFFFFF", opacity);
-            if (Id=="linen") return View.Brush("#FFF9F0",opacity);
-            var gradient = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,1),
-                Opacity = opacity };
-            if (Dark)
-            {
-                string[] deep = { "#243F61", "#164546", "#3B3152", "#493530", "#4A2C44", "#324052" };
-                gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(deep[tint]),0));
-                gradient.GradientStops.Add(new GradientStop(Color.FromRgb(21,32,49),1));
-            }
-            else
-            {
-                var start = (Color)ColorConverter.ConvertFromString(View.Tints[tint]);
-                gradient.GradientStops.Add(new GradientStop(start,0));
-                gradient.GradientStops.Add(new GradientStop(Colors.White,Id=="glow" ? .51 : 1));
-                if (Id=="glow")
-                {
-                    var end = (Color)ColorConverter.ConvertFromString(View.Tints[(tint+2)%6]);
-                    gradient.GradientStops.Add(new GradientStop(end,1));
-                }
-            }
-            gradient.Freeze();
-            return gradient;
+            return Materials.Paint(this,tint,opacity);
         }
 
     }
@@ -94,7 +72,7 @@ namespace LingxiDesk
                     Background=current.Surface(zone == null ? 0 : zone.Tint,1) };
                 var chip = new StackPanel();
                 chip.Children.Add(new Border { Height=10, CornerRadius=new CornerRadius(7,7,0,0),
-                    Background=current.Id=="classic" ? View.Brush(View.Tints[zone==null ? 0 : zone.Tint]) : Brushes.Transparent });
+                    Background=Brushes.Transparent });
                 var dots = View.Row();
                 dots.Margin=new Thickness(10,4,0,0);
                 foreach (string hex in new [] { "#4186D8","#1DAD92","#EBA363" })
@@ -112,6 +90,7 @@ namespace LingxiDesk
                 var row = View.Row();
                 row.Children.Add(swatch);
                 var caption = View.Text(current.Name,13);
+                caption.ClearValue(TextBlock.ForegroundProperty);
                 caption.Margin = new Thickness(12,0,0,0);
                 row.Children.Add(caption); m.Header=row;
                 System.Windows.Automation.AutomationProperties.SetName(m,current.Name);

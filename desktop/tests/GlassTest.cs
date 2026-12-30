@@ -132,7 +132,7 @@ namespace LingxiDesk
             var before=window.Content;
             var menu=new ContextMenu();
             desk.FillThemes(menu,note);
-            menu.Items.OfType<MenuItem>().Single(m=>System.Windows.Automation.AutomationProperties.GetName(m)=="夜幕")
+            menu.Items.OfType<MenuItem>().Single(m=>System.Windows.Automation.AutomationProperties.GetName(m)=="玄岩")
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(Appearance.For(model,note).Dark && Appearance.For(model,tasks).Glass,"单独组件主题");
             window.Bind(note);
@@ -173,7 +173,7 @@ namespace LingxiDesk
                     index++;
                 }
                 frame.Children.Add(row);
-                LayoutTest.Render(frame,900,320,Path.Combine(output,style=="night" ? "夜幕组件预览.png" : "磨砂组件预览.png"));
+                LayoutTest.Render(frame,900,320,Path.Combine(output,style=="night" ? "玄岩组件预览.png" : "磨砂组件预览.png"));
             }
         }
 
@@ -215,7 +215,7 @@ namespace LingxiDesk
                 var menu=new ContextMenu();
                 c.FillThemes(menu,null);
                 var choose=menu.Items.OfType<MenuItem>().Single(m=>
-                    System.Windows.Automation.AutomationProperties.GetName(m)=="液态玻璃");
+                    System.Windows.Automation.AutomationProperties.GetName(m)=="晶透");
                 choose.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 var docs = c.Model.Category("文档");
                 var images = c.Model.Category("图片");
@@ -235,7 +235,7 @@ namespace LingxiDesk
                     row.Children.Add(card);
                 }
                 grid.Children.Add(row);
-                LayoutTest.Render(grid,900,320,Path.Combine(output,"液态玻璃预览.png"));
+                LayoutTest.Render(grid,900,320,Path.Combine(output,"晶透预览.png"));
                 c.Model.Opacity=10;
                 LowOpacity(c,docs,output);
                 foreach (var style in Appearance.All)
@@ -271,7 +271,7 @@ namespace LingxiDesk
             }
             string warning;
             var loaded=new LayoutFile(data).Load(out warning);
-            Check(warning=="" && loaded.Opacity==10 && loaded.Theme=="glass","重载低不透明度或液态玻璃");
+            Check(warning=="" && loaded.Opacity==10 && loaded.Theme=="glass","重载低不透明度或晶透");
             Console.WriteLine("通过：六种主题八档透明度均无文字底板、选中与取消、磨砂与多屏定位、组件主题、滚动条及图标无重排。");
         }
     }

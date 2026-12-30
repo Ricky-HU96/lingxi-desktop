@@ -32,19 +32,27 @@ namespace LingxiDesk
         }
 
         // 仅在组件实际显示时计时。切换页面、折叠面板、关闭窗口均停止回调。
+        static readonly DispatcherTimer pulse=new DispatcherTimer(DispatcherPriority.Background) { Interval=TimeSpan.FromSeconds(1) };
+        static int clockCount;
+
         static void WhileVisible(FrameworkElement element, int seconds, Action render)
         {
-            var timer = new DispatcherTimer(DispatcherPriority.Background, element.Dispatcher)
-                { Interval = TimeSpan.FromSeconds(seconds) };
+            bool registered=false;
             EventHandler tick = delegate { render(); };
-            Action stop = delegate { timer.Stop(); timer.Tick -= tick; };
+            Action stop = delegate {
+                if (!registered) return;
+                registered=false;
+                pulse.Tick-=tick;
+                if (--clockCount==0) pulse.Stop();
+            };
             Action sync = delegate
             {
                 stop();
                 if (!element.IsLoaded || !element.IsVisible) return;
                 render();
-                timer.Tick += tick;
-                timer.Start();
+                pulse.Tick+=tick;
+                registered=true;
+                if (++clockCount==1) pulse.Start();
             };
             element.Loaded += delegate { sync(); };
             element.Unloaded += delegate { stop(); };

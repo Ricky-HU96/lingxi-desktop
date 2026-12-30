@@ -58,35 +58,48 @@ namespace LingxiDesk
             buffer.SetLength(0);
         }
 
-        void WriteRows(BinaryWriter output,IEnumerable<string> paths)
+        void WriteRows(BinaryWriter output,IEnumerable<string> paths,List<PendingRow> commit)
         {
+            using (var cursor=new Cursor(this,false))
             using (var buffer=new MemoryStream())
             using (var data=new BinaryWriter(buffer,Encoding.UTF8,true))
             using (var sha=SHA256.Create())
             {
+                Block block=null;
                 foreach (string path in paths)
                 {
                     recorded++;
                     uint serial;
                     if (!volumes.TryGetValue(Volume(path),out serial)) continue;
+                    if (block==null) block=new Block { Start=output.BaseStream.Position+36 };
                     data.Write(path);
                     data.Write(serial);
                     Folder row;
                     if (!map.TryGetValue(path,out row)) data.Write(-1);
                     else
                     {
-                        data.Write(row.Names.Length);
+                        data.Write(row.Count);
                         data.Write(row.DirectoryCount);
                         data.Write(row.Stamp);
-                        foreach (string name in row.Names) data.Write(name);
+                        int start=(int)buffer.Position;
+                        if (row.Names!=null) foreach (string name in row.Names) data.Write(name);
+                        else
+                        {
+                            var old=row.Address;
+                            data.Write(cursor.Get(old.Block),old.Start,old.End-old.Start);
+                        }
+                        int end=(int)buffer.Position;
+                        commit.Add(new PendingRow { Row=row, Address=new Address { Start=start, End=end, Block=block,
+                            Mask=Bits(buffer.GetBuffer(),start,end) } });
                     }
-                    if (buffer.Length>=512*1024) WriteBlock(output,buffer,sha);
+                    block.Size=(int)buffer.Length;
+                    if (buffer.Length>=512*1024) { WriteBlock(output,buffer,sha); block=null; }
                 }
                 WriteBlock(output,buffer,sha);
             }
         }
 
-        void ReadBlock(byte[] bytes,Dictionary<string,Folder> rows)
+        void ReadBlock(byte[] bytes,Dictionary<string,Folder> rows,Block block)
         {
             using (var data=new BinaryReader(new MemoryStream(bytes,false)))
             {
@@ -105,15 +118,20 @@ namespace LingxiDesk
                     int dirs=data.ReadInt32();
                     long stamp=data.ReadInt64();
                     if (count<0 || count>bytes.Length/2 || dirs<0 || dirs>count) throw new InvalidDataException();
-                    var names=new string[count];
+                    int start=(int)data.BaseStream.Position,end=start;
                     for (int i=0;i<count;i++)
                     {
-                        string name=data.ReadString();
-                        if (name.Length==0 || name=="." || name==".." || name.IndexOf('\\')>=0 ||
-                            name.IndexOf('/')>=0 || name.IndexOf(':')>=0) throw new InvalidDataException();
-                        names[i]=name;
+                        int length=Length(bytes,ref end,bytes.Length);
+                        if ((length==1 && bytes[end]==46) || (length==2 && bytes[end]==46 && bytes[end+1]==46))
+                            throw new InvalidDataException();
+                        int limit=end+length;
+                        for (;end<limit;end++)
+                            if (bytes[end]==92 || bytes[end]==47 || bytes[end]==58 || bytes[end]==0)
+                                throw new InvalidDataException();
                     }
-                    if (keep) rows[path]=new Folder { Path=path,Stamp=stamp,DirectoryCount=dirs,Names=names };
+                    data.BaseStream.Position=end;
+                    if (keep) rows[path]=new Folder { Path=path,Stamp=stamp,DirectoryCount=dirs,Count=count,
+                        Address=new Address { Block=block,Start=start,End=end,Mask=Bits(bytes,start,end) } };
                 }
             }
         }
@@ -141,7 +159,7 @@ namespace LingxiDesk
                         byte[] hash=reader.ReadBytes(32);
                         byte[] bytes=reader.ReadBytes(length);
                         if (!hash.SequenceEqual(sha.ComputeHash(bytes))) throw new InvalidDataException();
-                        ReadBlock(bytes,rows);
+                        ReadBlock(bytes,rows,new Block { Start=file.Position-length,Size=length });
                     }
                     cacheLength=file.Length;
                 }
@@ -152,11 +170,14 @@ namespace LingxiDesk
                 // 不使用损坏、版本不匹配或未完整写入的内容，扫描完成后原子替换。
                 rows.Clear();
             }
-            lock (gate) map=rows;
+            lock (cacheGate) { Trim(0); lock (gate) { map=rows; snapshot=null; } }
         }
 
-        void SaveCache()
+        void SaveCache() { lock (cacheGate) CommitCache(); }
+
+        void CommitCache()
         {
+            var commit=new List<PendingRow>();
             if (dirty.Count==0 && !compact && cacheLength>0) return;
             string file=CachePath(cacheDir);
             string temp=null;
@@ -171,7 +192,7 @@ namespace LingxiDesk
                 using (var output=new BinaryWriter(stream))
                 {
                     if (full) { output.Write(CacheVersion); recorded=0; }
-                    WriteRows(output,full ? (IEnumerable<string>)map.Keys : dirty);
+                    WriteRows(output,full ? (IEnumerable<string>)map.Keys : dirty,commit);
                     output.Flush();
                     stream.Flush(true);
                     cacheLength=stream.Position;
@@ -181,7 +202,9 @@ namespace LingxiDesk
                     if (File.Exists(file)) File.Replace(temp,file,null);
                     else File.Move(temp,file);
                     temp=null;
+                    Trim(0);
                 }
+                foreach (var item in commit) { item.Row.Address=item.Address; item.Row.Names=null; }
                 dirty.Clear();
                 compact=false;
                 SaveFailed=false;

@@ -12,6 +12,7 @@ namespace LingxiDesk
         static readonly object InsetKey=new object(), EdgeKey=new object(), ChosenKey=new object(),
             ButtonKey=new object(), FieldKey=new object();
         static readonly Dictionary<string,object> TextKeys=new Dictionary<string,object>();
+        static readonly ResourceDictionary NightWindow=new ResourceDictionary();
         static readonly ResourceDictionary Plain=new ResourceDictionary(), Dark=new ResourceDictionary(),
             Glass=new ResourceDictionary(), Warm=new ResourceDictionary();
 
@@ -28,6 +29,9 @@ namespace LingxiDesk
             for (int i=0;i<View.Colors.Length;i++) TextColor(View.Colors[i],bright[i],deep[i]);
             Layers(Plain,"#ABFFFFFF","#CBDBEB","#CFE6FD","#FFFFFF","#FFFFFF");
             Layers(Dark,"#55081021","#547493B5","#315E86","#344F6D","#730B1727");
+            NightWindow.MergedDictionaries.Add(Dark);
+            Layers(NightWindow,"#303030","#28FFFFFF","#435A70","#393939","#353535");
+            NightWindow[TextKeys[View.Muted]]=View.Brush("#C5C6CA");
             Layers(Glass,"#34F5FBFF","#7097B0C4","#7698C8EB","#69F6FBFF","#46F7FBFF");
             Layers(Warm,"#6AFFF3DD","#D9CBB7","#F7DDBB","#FFFCF6","#FFFCF6");
             Plain[GlassSurface.ShadowKey]=GlassSurface.Light;
@@ -54,6 +58,14 @@ namespace LingxiDesk
             resources[FieldKey]=View.Brush(field);
         }
 
+        internal static void Shell(FrameworkElement root)
+        {
+            var layers=root.Resources.MergedDictionaries;
+            layers.Remove(Plain);
+            layers.Remove(NightWindow);
+            layers.Add(RuntimeOptions.Dark ? NightWindow : Plain);
+        }
+
         internal static void LightPopup(FrameworkElement panel)
         {
             panel.Resources.MergedDictionaries.Add(Plain);
@@ -68,6 +80,7 @@ namespace LingxiDesk
 
         internal static void Install(FrameworkElement card,Appearance theme)
         {
+            if (!theme.Dark && !theme.Glass) card.Resources.MergedDictionaries.Add(Plain);
             if (theme.Dark) card.Resources.MergedDictionaries.Add(Dark);
             if (theme.Glass) card.Resources.MergedDictionaries.Add(Glass);
             if (theme.Id=="linen") card.Resources.MergedDictionaries.Add(Warm);

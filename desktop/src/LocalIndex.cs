@@ -14,6 +14,8 @@ namespace LingxiDesk
         {
             internal string Path;
             internal string[] Names;
+            internal int Count;
+            internal Address Address;
             internal int DirectoryCount;
             internal long Stamp;
         }
@@ -85,7 +87,7 @@ namespace LingxiDesk
         }
 
         // 用目录树移除失效分支，避免每删除一个目录就遍历整个索引。
-        void RemoveBranch(string path)
+        void RemoveBranch(string path,Cursor cursor)
         {
             var pending=new Stack<string>();
             pending.Push(path);
@@ -96,14 +98,19 @@ namespace LingxiDesk
                 lock (gate)
                 {
                     if (!map.TryGetValue(key,out old)) continue;
-                    map.Remove(key);
+                    map.Remove(key); snapshot=null;
                 }
                 dirty.Add(key);
-                for (int i=0;i<old.DirectoryCount;i++) pending.Push(Path.Combine(key,old.Names[i]));
+                foreach (string child in Children(old,cursor)) pending.Push(Path.Combine(key,child));
             }
         }
 
         void Scan(IEnumerable<string> paths,bool verify)
+        {
+            using (var cursor=new Cursor(this,false)) Scan(paths,verify,cursor);
+        }
+
+        void Scan(IEnumerable<string> paths,bool verify,Cursor cursor)
         {
             var queue=new Queue<string>(paths);
             var checkpoint=System.Diagnostics.Stopwatch.StartNew();
@@ -111,8 +118,9 @@ namespace LingxiDesk
             while (!stopped && queue.Count!=0)
             {
                 if (rebuild) return;
-                if (verify && dirty.Count>0 && checkpoint.ElapsedMilliseconds>=30000)
+                if (verify && dirty.Count>0 && (checkpoint.ElapsedMilliseconds>=15000 || dirty.Count>=16000))
                 {
+                    cursor.Reset();
                     SaveCache();
                     checkpoint.Restart();
                 }
@@ -125,7 +133,7 @@ namespace LingxiDesk
                     var info=new DirectoryInfo(dir);
                     if (!info.Exists || (info.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)
                     {
-                        if (prior!=null) RemoveBranch(dir);
+                        if (prior!=null) RemoveBranch(dir,cursor);
                         continue;
                     }
                     // 文件的新增、删除、改名会改变直接父目录的时间。子目录仍需逐级核对。
@@ -133,7 +141,7 @@ namespace LingxiDesk
                     if (verify && prior!=null && prior.Path==dir && stamp>0 && prior.Stamp==stamp)
                     {
                         Reused++;
-                        for (int i=0;i<prior.DirectoryCount;i++) queue.Enqueue(Path.Combine(dir,prior.Names[i]));
+                        foreach (string child in Children(prior,cursor)) queue.Enqueue(Path.Combine(dir,child));
                         continue;
                     }
                     var folders=new List<string>();
@@ -154,16 +162,16 @@ namespace LingxiDesk
                     if (prior!=null && !verify)
                     {
                         var now=new HashSet<string>(children,StringComparer.Ordinal);
-                        for (int i=0;i<prior.DirectoryCount;i++)
+                        foreach (string child in Children(prior,cursor))
                         {
-                            string old=Path.Combine(dir,prior.Names[i]);
-                            if (!now.Contains(old)) RemoveBranch(old);
+                            string old=Path.Combine(dir,child);
+                            if (!now.Contains(old)) RemoveBranch(old,cursor);
                         }
                     }
-                    var entry=new Folder { Path=dir,Stamp=stamp,DirectoryCount=folders.Count,Names=folders.Concat(files).ToArray() };
+                    var entry=new Folder { Path=dir,Stamp=stamp,Count=folders.Count+files.Count,DirectoryCount=folders.Count,Names=folders.Concat(files).ToArray() };
                     lock (gate)
                     {
-                        map[dir]=entry;
+                        map[dir]=entry; snapshot=null;
                         foreach (string child in children)
                             if (verify || !map.ContainsKey(child)) queue.Enqueue(child);
                     }
@@ -173,12 +181,12 @@ namespace LingxiDesk
                 {
                     if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException ||
                         e is ArgumentException || e is NotSupportedException)) throw;
-                    if (prior!=null) RemoveBranch(dir);
+                    if (prior!=null) RemoveBranch(dir,cursor);
                 }
             }
             if (verify && !stopped && !rebuild)
             {
-                foreach (string path in map.Keys.Where(k=>!seen.Contains(k)).ToArray()) RemoveBranch(path);
+                foreach (string path in map.Keys.Where(k=>!seen.Contains(k)).ToArray()) RemoveBranch(path,cursor);
             }
         }
 
@@ -248,7 +256,7 @@ namespace LingxiDesk
                         Restored=false;
                         dirty.Clear();
                         compact=true;
-                        lock (gate) map.Clear();
+                        lock (cacheGate) { Trim(0); lock (gate) { map.Clear(); snapshot=null; } }
                     }
                     if (stopped) return;
                     Scan(drives,true);
@@ -264,7 +272,8 @@ namespace LingxiDesk
                         signal.WaitOne(12000);
                         if (stopped || rebuild) break;
                         if (!drives.SequenceEqual(Roots())) break;
-                        Thread.Sleep(150);
+                        if (saved.ElapsedMilliseconds>=10000) Housekeeping();
+                        Thread.Sleep(Profile==0 ? 500 : 150);
                         string[] work;
                         lock (gate)
                         {
@@ -330,34 +339,7 @@ namespace LingxiDesk
             return (d,n,f)=>!test(d,n,f);
         }
 
-        internal NamePage Find(string text,int offset,CancellationToken cancel)
-        {
-            var terms=Regex.Matches(text,"(?:\"[^\"]*\"|[^\\s\"]+)+").Cast<Match>().Select(m=>Term(m.Value)).ToArray();
-            var page=new NamePage();
-            Start();
-            Folder[] snapshot;
-            lock (gate)
-            {
-                page.Building=building;
-                snapshot=map.Values.ToArray();
-            }
-            foreach (var row in snapshot)
-            {
-                cancel.ThrowIfCancellationRequested();
-                for (int i=0;i<row.Names.Length;i++)
-                {
-                    if ((i&255)==0) cancel.ThrowIfCancellationRequested();
-                    string name=row.Names[i];
-                    bool directory=i<row.DirectoryCount,match=true;
-                    foreach (var filter in terms) if (!filter(row.Path,name,directory)) { match=false; break; }
-                    if (!match || page.Total++<offset || page.Items.Count>=NamePage.Limit) continue;
-                    page.Items.Add(new DeskItem { Name=name,Path=Path.Combine(row.Path,name),IsDirectory=directory });
-                }
-            }
-            return page;
-        }
-
-        public void Dispose()
+        internal void Retire()
         {
             lock (gate)
             {
@@ -365,6 +347,11 @@ namespace LingxiDesk
                 stopped=true;
                 if (started) signal.Set(); else signal.Dispose();
             }
+        }
+
+        public void Dispose()
+        {
+            Retire();
             // 正常退出时等待最近的目录变更落盘，上限避免慢盘阻塞关闭。
             if (worker!=null) worker.Join(1500);
         }

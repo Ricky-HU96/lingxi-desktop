@@ -108,6 +108,7 @@ namespace LingxiDesk
                     brush.Viewbox=rect.Area;
                     DrawingGroup soft;
                     int radius=Radius(opacity);
+                    if (RuntimeOptions.Mode==0) radius=radius<=3 ? 2 : radius<=7 ? 5 : 9;
                     if (cache!=null && levels.TryGetValue(radius,out soft))
                     { brush.Drawing=soft; layer.Background=brush; }
                     else
@@ -148,6 +149,11 @@ namespace LingxiDesk
             // 系统调整显示器或切换壁纸时主动更新。一次广播会到达多个窗口，合并其重复请求。
             if (message==0x007E || (message==0x001A && wParam==new IntPtr(20))) Refresh();
             return IntPtr.Zero;
+        }
+
+        internal static void ProfileChanged()
+        {
+            if (Changed!=null) Refresh();
         }
 
         static async void Refresh()
@@ -256,7 +262,7 @@ namespace LingxiDesk
             var photo=new ImageBrush(original) { Stretch=Stretch.Fill,ViewportUnits=BrushMappingMode.Absolute,
                 TileMode=mode==1 ? TileMode.Tile : TileMode.None,
                 Viewport=Placement(new Size(original.PixelWidth,original.PixelHeight),screen,all,mode) };
-            double scale=Math.Min(.25,1200/Math.Max(screen.Width,screen.Height));
+            double scale=Math.Min(.25,(RuntimeOptions.Mode==0 ? 480 : RuntimeOptions.Mode==2 ? 1200 : 800)/Math.Max(screen.Width,screen.Height));
             int w=Math.Max(1,(int)Math.Ceiling(screen.Width*scale)),h=Math.Max(1,(int)Math.Ceiling(screen.Height*scale));
             var canvas=new DrawingVisual();
             using (var dc=canvas.RenderOpen())

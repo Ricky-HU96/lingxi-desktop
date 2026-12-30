@@ -69,6 +69,7 @@ namespace LingxiDesk
                     screens = PlacementGrid.Signature();
                     Update();
                 }
+                ReleaseIdleIndex();
                 if (++ticks % 15 == 0) { Read(false); PollWeather(); }
             };
         }
@@ -95,6 +96,7 @@ namespace LingxiDesk
                     Watch(dir);
             }
             Home.Show();
+            ApplyProfile();
             WarmSearch();
             timer.Start();
             Read(true);
@@ -283,7 +285,7 @@ namespace LingxiDesk
                 if (TestFolder==null)
                 {
                     if (z.StackHidden && w.IsVisible) w.Hide();
-                    if (!z.StackHidden && !w.IsVisible) { w.Show(); w.SendBack(); }
+                    if (!z.StackHidden && !w.IsVisible) { w.Show(); w.SendBack(); if (z.StackId!=null) Fluent.Enter(w.Content as UIElement,167,0); }
                 }
             }
             PollWeather();
@@ -304,8 +306,8 @@ namespace LingxiDesk
                 if (!NativeDesk.Available) { View.Notice("暂时无法识别系统桌面，已保留预览。请等待资源管理器就绪后重试。"); return; }
                 if (Items.Count == 0 && NativeDesk.IconsVisible)
                 { View.Notice("暂未读到可整理的桌面项目。请添加图标后点刷新。"); return; }
-                if (MessageBox.Show(Home, "将显示整理后的分区，临时隐藏原有桌面图标。文件位置保持不变。\n\n从任一分区的「…」或托盘菜单可随时还原。退出程序也会还原。\n\n现在启用吗？",
-                    "启用桌面整理", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (!View.Confirm(Home, "将显示整理后的分区，临时隐藏原有桌面图标。文件位置保持不变。\n\n从任一分区的「…」或托盘菜单可随时还原。退出程序也会还原。\n\n现在启用吗？",
+                    "启用桌面整理", "立即启用")) return;
             }
             StartPanels(false);
         }
@@ -395,7 +397,8 @@ namespace LingxiDesk
             {
                 int k = j;
                 var option = View.Menu(colors, View.Labels[j], delegate { Change(delegate { z.Tint = k; }); }, j == z.Tint);
-                option.Foreground = View.Brush(View.Colors[j]);
+                option.Icon = new Border { Width=12,Height=12,CornerRadius=new CornerRadius(6),
+                    Background=View.Brush(View.Colors[j]),BorderBrush=Fluent.Edge,BorderThickness=new Thickness(1) };
             }
             menu.Items.Add(new Separator());
             if (z.IsWidget)
@@ -411,8 +414,8 @@ namespace LingxiDesk
             if (!z.IsWidget && z.Type != Layout.Inbox)
                 View.Menu(menu, "移除分区", delegate {
                     string rules=Model.Rules.Any(r=>r.Target==z.Key) ? "指向本区的分类规则也将移除。" : "";
-                    if (MessageBox.Show("移除「" + z.Title + "」？其中的图标将回到「未分类」，原文件保持不变。"+rules,
-                        "移除分区", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                    if (View.Confirm(Window.GetWindow(target),"移除「" + z.Title + "」？其中的图标将回到「未分类」，原文件保持不变。"+rules,
+                        "移除分区", "移除"))
                         Change(delegate { Model.Remove(z); ClearPicks(); });
                 });
             if (Active)

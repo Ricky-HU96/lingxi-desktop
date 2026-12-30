@@ -116,6 +116,17 @@ namespace LingxiDesk
                 Check(snapped.Left==150 && snapped.Top==100,"中心吸附");
                 snapped=AlignmentGuides.Snap(new Rect(40,40,90,90),new [] { new Rect(100,100,120,120) },out x,out y);
                 Check(Double.IsNaN(x) && Double.IsNaN(y),"远处误吸附");
+                var work=new Rect(0,0,1200,900);
+                var reference=new [] { new Rect(10,10,300,222) };
+                var sizingBox=new Rect(500,500,304,226);
+                Check(AlignmentGuides.Match(sizingBox,reference,work,true,true,250,Double.NaN).Value==300 &&
+                    AlignmentGuides.Match(sizingBox,reference,work,false,true,180,Double.NaN).Value==222,"缩放等宽等高");
+                Check(AlignmentGuides.Match(sizingBox,reference,work,true,true,303,Double.NaN).Value==304,"禁止越过最小宽度");
+                var resized=new Rect(0,0,309,200);
+                Check(AlignmentGuides.Match(resized,reference,work,true,true,200,300).Value==300,"解除吸附容差");
+                var neighbors=new [] { new Rect(0,0,200,200),new Rect(500,0,200,200) };
+                Check(AlignmentGuides.Match(new Rect(249,0,200,200),neighbors,work,true,false,0,Double.NaN).Value==250 &&
+                    AlignmentGuides.Match(new Rect(250,0,197,200),neighbors,work,true,true,100,Double.NaN).Value==200,"移动与缩放等距");
                 Pick(c.ZoneMenu(a,c.Home),"按图标数量自适应大小","每排 5 个");
                 Check(a.AutoFit && a.Columns==5,"自选列数");
                 PanelLayout.Fit(a,24,36,1200,900);

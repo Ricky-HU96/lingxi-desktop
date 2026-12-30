@@ -62,10 +62,7 @@ namespace LingxiDesk
                 string question="允许这张月历读取 "+(usePublic ? "公开版的日历订阅" : "农历定制版的纪念日和日历订阅")+"吗？\n\n"+
                     "显示月历时会直接请求已配置的 HTTPS 日历并读取本地 .ics 文件，日程可能在桌面上可见。"+
                     "不会上传给灵犀，不保存订阅地址或日程内容，也不会改动插件。";
-                var answer=owner!=null && owner.IsVisible ?
-                    MessageBox.Show(owner,question,"跟随日程",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No) :
-                    MessageBox.Show(question,"跟随日程",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
-                if (answer!=MessageBoxResult.Yes) return;
+                if (!View.Confirm(owner,question,"跟随日程","允许读取")) return;
                 Change(delegate {
                     z.PublicAgenda=usePublic; z.FollowAgenda=true;
                     if (!z.Locked && z.StackId==null)

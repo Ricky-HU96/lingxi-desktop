@@ -106,6 +106,7 @@ namespace LingxiDesk
             overview=new Border { CornerRadius=new CornerRadius(13),Background=View.Brush(dark ? "#1D2E44" : "#F0F5FB"), Child=panel };
             WidgetPalette.Install(overview,Appearance.All.First(t=>t.Id==(dark ? "night" : "glass")));
             grid.Children.Add(overview);
+            if (IsVisible) Fluent.Enter(overview);
             KeyboardNavigation.SetTabNavigation(overview,KeyboardNavigationMode.Cycle);
             if (controller.TestFolder==null && current!=null) current.Focus();
         }

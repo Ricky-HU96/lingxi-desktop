@@ -53,6 +53,7 @@ namespace LingxiDesk
                 row.HorizontalAlignment = HorizontalAlignment.Center;
                 row.Children.Add(new Border { Background = View.Brush(View.Tints[def.Tint]), Padding = new Thickness(6),
                     CornerRadius = new CornerRadius(9), Child = View.Symbol(def.Icon,17,View.Colors[def.Tint]) });
+                WidgetPalette.LightPopup((FrameworkElement)row.Children[0]);
                 var title = View.Text(def.Name,14,View.Ink,true);
                 title.Margin = new Thickness(7,0,8,0);
                 row.Children.Add(title);
@@ -103,10 +104,10 @@ namespace LingxiDesk
                         var parent=View.Menu(menu,name,null);
                         View.Menu(parent,"恢复",delegate { c.RestoreWidget(widget); });
                         View.Menu(parent,"彻底删除…",delegate {
-                            if (MessageBox.Show(c.Home,"彻底删除「"+name+"」及其保存在本机的组件内容？\n\n删除后无法撤销。升级前的历史备份会保留。",
-                                "彻底删除组件",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)
+                            if (View.Confirm(c.Home,"彻底删除「"+name+"」及其保存在本机的组件内容？\n\n删除后无法撤销。升级前的历史备份会保留。",
+                                "彻底删除组件","彻底删除"))
                                 c.PurgeWidget(widget);
-                        }).Foreground=View.Brush("#BC2537");
+                        }).Foreground=SystemParameters.HighContrast ? SystemColors.MenuTextBrush : View.Brush(RuntimeOptions.Dark ? "#FFAAA8" : "#AD1A30");
                     }
                     View.Popup(show,menu);
                 };

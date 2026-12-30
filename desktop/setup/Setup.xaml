@@ -5,7 +5,7 @@
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
     <Style TargetType="Button">
-      <Setter Property="Height" Value="39"/>
+      <Setter Property="Height" Value="36"/>
       <Setter Property="MinWidth" Value="92"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="18,0"/>
@@ -15,7 +15,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Box" CornerRadius="7" Background="{TemplateBinding Background}"
+            <Border x:Name="Box" CornerRadius="4" Background="{TemplateBinding Background}"
                     BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
@@ -36,32 +36,40 @@
       </Setter>
     </Style>
   </Window.Resources>
-  <Border Background="#F2F6FB" Width="534" Padding="30,28,30,24">
+  <Border Background="{DynamicResource Canvas}" Width="560" TextElement.Foreground="{DynamicResource Ink}">
+    <Border.Resources>
+      <SolidColorBrush x:Key="Canvas" Color="#F3F3F3"/>
+      <SolidColorBrush x:Key="Sheet" Color="#FEFEFE"/>
+      <SolidColorBrush x:Key="Ink" Color="#202020"/>
+      <SolidColorBrush x:Key="Muted" Color="#535A66"/>
+      <SolidColorBrush x:Key="Edge" Color="#19000000"/>
+      <SolidColorBrush x:Key="Accent" Color="#0067C0"/>
+    </Border.Resources>
     <StackPanel>
-      <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
+      <StackPanel Orientation="Horizontal" Margin="28,27,28,24">
         <Image Name="Logo" Height="56" Width="56" RenderOptions.BitmapScalingMode="HighQuality"/>
         <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-          <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="23" Text="安装灵犀桌面整理"/>
-          <TextBlock Name="Subtitle" Margin="0,4,0,0" FontSize="13" Foreground="#536D89"/>
+          <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="25" Text="安装灵犀桌面整理"/>
+          <TextBlock Name="Subtitle" Margin="0,4,0,0" FontSize="13" Foreground="{DynamicResource Muted}"/>
         </StackPanel>
       </StackPanel>
-      <Border Background="White" CornerRadius="11" BorderThickness="1" BorderBrush="#DBE5F0" Padding="20,17,20,19">
+      <Border Background="{DynamicResource Sheet}" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Edge}" Margin="28,0,28,25" Padding="20,18">
         <StackPanel>
-          <TextBlock Name="PathTitle" FontWeight="SemiBold" Text="安装位置"/>
-          <TextBlock Name="Folder" TextWrapping="Wrap" Foreground="#536D89" FontSize="13" Margin="0,7,0,15"/>
-          <Border Height="1" Background="#E2EAF3"/>
-          <TextBlock Name="Description" TextWrapping="Wrap" LineHeight="24" Margin="0,13,0,0" Foreground="#355570"/>
+          <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" VerticalAlignment="Center" Text="&#xE8B7;" Margin="0,0,8,0"/><TextBlock Name="PathTitle" FontWeight="SemiBold" Text="安装位置"/></StackPanel>
+          <TextBlock Name="Folder" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,7,0,15"/>
+          <Border Height="1" Background="{DynamicResource Edge}"/>
+          <TextBlock Name="Description" TextWrapping="Wrap" LineHeight="24" Margin="0,13,0,0" Foreground="{DynamicResource Ink}"/>
         </StackPanel>
       </Border>
-      <Grid Margin="0,24,0,0">
+      <Border Background="{DynamicResource Sheet}" Padding="27,18" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Edge}"><Grid>
         <CheckBox Name="Launch" VerticalAlignment="Center" HorizontalAlignment="Left"
-                  Foreground="#355570" Content="完成后打开灵犀桌面整理" VerticalContentAlignment="Center"/>
+                  Foreground="{DynamicResource Ink}" Content="完成后打开灵犀桌面整理" VerticalContentAlignment="Center"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button Name="Cancel" IsCancel="True" Content="取消" Margin="0,0,10,0"/>
-          <Button Name="Confirm" Background="#1768B7" Foreground="White" FontWeight="SemiBold"
-                  BorderBrush="#1768B7" MinWidth="110" Content="开始安装"/>
+          <Button Name="Cancel" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" IsCancel="True" Content="取消" Margin="0,0,10,0"/>
+          <Button Name="Confirm" Background="{DynamicResource Accent}" Foreground="White" FontWeight="SemiBold"
+                  BorderBrush="{DynamicResource Accent}" MinWidth="110" Content="开始安装"/>
         </StackPanel>
-      </Grid>
+      </Grid></Border>
     </StackPanel>
   </Border>
 </Window>

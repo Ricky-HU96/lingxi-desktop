@@ -30,7 +30,8 @@ namespace LingxiDesk
             Height = Math.Min(510,SystemParameters.WorkArea.Height - 20);
             ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = Brushes.White;
+            Fluent.Attach(this);
+            WidgetPalette.Edit(input);
             var root = new DockPanel { Margin = new Thickness(22,19,22,16) };
             Content = root;
             var heading = View.Row();
@@ -61,7 +62,7 @@ namespace LingxiDesk
                 string place = name;
                 var pick = View.Button(place,null,delegate { input.Text = place; Submit(); },false,true);
                 pick.Padding = new Thickness(10,4,10,4); pick.MinHeight = 26;
-                pick.Background = View.Brush("#EDF5FE"); pick.Margin = new Thickness(0,0,7,4);
+                pick.Background = Fluent.Card; pick.Margin = new Thickness(0,0,7,4);
                 cities.Children.Add(pick);
             }
             View.Docked(root,cities,Dock.Top);

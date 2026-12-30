@@ -175,14 +175,14 @@ namespace LingxiDesk
                 Check(c.Model.Theme==theme.Id && c.VisibleZones().All(z=>Appearance.For(c.Model,z)==theme),
                     "全局主题：" + theme.Name);
             }
-            SetTheme(c,null,"柔雾");
+            SetTheme(c,null,"云境");
             var apps = c.Model.Category("应用");
             var docs = c.Model.Category("文档");
-            SetTheme(c,apps,"夜幕");
-            SetTheme(c,c.Model.Category("文件夹"),"流光");
-            SetTheme(c,c.Model.Category("图片"),"暖白");
-            SetTheme(c,c.Model.Category("音视频"),"经典分栏");
-            SetTheme(c,docs,"夜幕");
+            SetTheme(c,apps,"玄岩");
+            SetTheme(c,c.Model.Category("文件夹"),"深海");
+            SetTheme(c,c.Model.Category("图片"),"素织");
+            SetTheme(c,c.Model.Category("音视频"),"山岚");
+            SetTheme(c,docs,"玄岩");
             SetTheme(c,docs,"跟随分区主题");
             Check(Appearance.For(c.Model,apps).Dark && Appearance.For(c.Model,docs).Id=="mist","分区主题互相影响");
             Click((FrameworkElement)c.Home.Content,"多选");

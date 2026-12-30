@@ -17,12 +17,13 @@ namespace LingxiDesk
 
         internal LocalIndex Names
         {
-            get { return names ?? (names=new LocalIndex(TestFolder,searchFolder)); }
+            get { return names ?? (names=new LocalIndex(TestFolder,searchFolder) { Profile=RuntimeOptions.Mode }); }
         }
 
         void LoadSearchOptions(string folder)
         {
             searchFolder=Path.Combine(folder,"Search");
+            if (TestFolder==null) RuntimeOptions.Load(folder);
             try
             {
                 string path=Path.Combine(searchFolder,"engine.txt");
@@ -36,8 +37,9 @@ namespace LingxiDesk
 
         internal void WarmSearch()
         {
-            if (!disposed && (Engine==SearchMode.BuiltIn || File.Exists(LocalIndex.CachePath(searchFolder))))
-                Names.Start();
+            if (disposed) return;
+            if (Engine==SearchMode.BuiltIn) Names.Start();
+            else StartEverythingIfRequested();
         }
 
         internal bool SetEngine(SearchMode mode)
@@ -58,8 +60,10 @@ namespace LingxiDesk
                 try { File.Delete(temp); } catch (Exception) { }
                 return false;
             }
+            externalSuccess=DateTime.MinValue;
             Engine=mode;
             if (mode==SearchMode.BuiltIn) Names.Start();
+            else StartEverythingIfRequested();
             if (EngineChanged!=null) EngineChanged();
             return true;
         }
@@ -70,13 +74,14 @@ namespace LingxiDesk
         {
             get
             {
-                if (names==null) return "尚未建立索引。首次使用内置搜索时自动建立。";
+                if (names==null) return File.Exists(LocalIndex.CachePath(searchFolder)) ? "内置索引已保存，需要时自动载入。" : "尚未建立索引。首次使用内置搜索时自动建立。";
                 return names.Summary;
             }
         }
 
         internal void RebuildSearch()
         {
+            externalSuccess=DateTime.MinValue;
             Names.Rebuild();
             if (EngineChanged!=null) EngineChanged();
         }
@@ -91,10 +96,53 @@ namespace LingxiDesk
             return page;
         }
 
-        internal Task<NamePage> TryExternal(string q,int offset,CancellationToken token)
+        internal void StartEverythingIfRequested()
         {
-            if (TestFolder!=null) return Task.FromResult<NamePage>(null);
-            return SelectSource(Engine,timeout=>EverythingQuery.Search(q,offset,token,null,timeout),token);
+            if (TestFolder!=null || !RuntimeOptions.StartEverything || Engine!=SearchMode.PreferEverything ||
+                EverythingQuery.Available()) return;
+            foreach (var location in new [] { Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.ProgramFilesX86 })
+            {
+                string dir=Environment.GetFolderPath(location);
+                if (String.IsNullOrEmpty(dir)) continue;
+                string path=Path.Combine(dir,"Everything","Everything.exe");
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path,"-startup")
+                        { UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(path) })) { }
+                }
+                catch (Exception) { /* 不影响内置搜索。 */ }
+                return;
+            }
+        }
+
+        internal void ApplyProfile()
+        {
+            if (names!=null) names.Profile=RuntimeOptions.Mode;
+            timer.Interval=TimeSpan.FromSeconds(RuntimeOptions.Mode==0 ? 3 : 2);
+            WallpaperFrost.ProfileChanged();
+        }
+
+        DateTime externalSuccess;
+        void ReleaseIdleIndex()
+        {
+            if (Engine==SearchMode.BuiltIn || names==null || names.Busy || TestFolder!=null ||
+                externalSuccess==DateTime.MinValue || (DateTime.UtcNow-externalSuccess).TotalSeconds<15) return;
+            if (EverythingQuery.Available())
+            {
+                names.Retire();
+                names=null;
+            }
+            externalSuccess=DateTime.MinValue;
+        }
+
+        internal async Task<NamePage> TryExternal(string q,int offset,CancellationToken token)
+        {
+            if (TestFolder!=null) return null;
+            var result=await SelectSource(Engine,timeout=>EverythingQuery.Search(q,offset,token,null,timeout),token);
+            if (result==null) externalSuccess=DateTime.MinValue;
+            else if (externalSuccess==DateTime.MinValue) externalSuccess=DateTime.UtcNow;
+            return result;
         }
     }
 }

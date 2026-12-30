@@ -117,6 +117,25 @@ namespace LingxiDesk.Setup
                 window.Icon = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
                 ((Image)window.FindName("Logo")).Source = window.Icon;
             }
+            var panel=(FrameworkElement)window.Content;
+            try
+            {
+                bool dark=(int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1)==0;
+                if (dark)
+                {
+                    panel.Resources["Canvas"]=new SolidColorBrush(Color.FromRgb(32,32,32));
+                    panel.Resources["Sheet"]=new SolidColorBrush(Color.FromRgb(46,46,46));
+                    panel.Resources["Ink"]=Brushes.WhiteSmoke;
+                    panel.Resources["Muted"]=Brushes.LightGray;
+                    panel.Resources["Edge"]=new SolidColorBrush(Color.FromArgb(34,255,255,255));
+                }
+            }
+            catch (Exception) { /* 无法读取系统设置时保留默认浅色。 */ }
+            if (!preview && SystemParameters.ClientAreaAnimation)
+                window.ContentRendered+=delegate {
+                    panel.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(
+                        .35,1,TimeSpan.FromMilliseconds(167)) { FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop });
+                };
             bool upgrade = !Remove && (preview ? previewUpdate : engine.Installed);
             string action = Remove ? "卸载" : (upgrade ? "更新" : "安装");
             window.Title = action + SetupEngine.Title;

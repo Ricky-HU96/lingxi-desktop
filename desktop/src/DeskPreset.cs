@@ -95,9 +95,9 @@ namespace LingxiDesk
             Name=name; Theme=theme; Label=label; Size=size; Opacity=opacity; Kinds=kinds;
         }
         internal static readonly DeskPack[] All = {
-            new DeskPack("专注办公","glass","液态玻璃",36,75,"todo","note"),
-            new DeskPack("日常生活","linen","暖白",44,91,"clock","calendar","parcel"),
-            new DeskPack("夜间阅读","night","夜幕",36,91,"search","ocr")
+            new DeskPack("专注办公","glass","晶透",36,75,"todo","note"),
+            new DeskPack("日常生活","linen","素织",44,91,"clock","calendar","parcel"),
+            new DeskPack("夜间阅读","night","玄岩",36,91,"search","ocr")
         };
         internal void Apply(Layout model,List<Zone> zones)
         {
@@ -228,8 +228,8 @@ namespace LingxiDesk
                 var entry=item;
                 var row=new DockPanel { Margin=new Thickness(0,4,0,4) };
                 var remove=View.Tool("\uE74D","删除模板",delegate {
-                    if (MessageBox.Show(dialog,"删除布局模板「"+entry.Name+"」？桌面内容会保留。","删除模板",
-                        MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                    if (!View.Confirm(dialog,"删除布局模板「"+entry.Name+"」？桌面内容会保留。","删除模板",
+                        "删除")) return;
                     Change(delegate { Model.Presets.Remove(entry); });
                     dialog.Content=PresetContent(dialog);
                 });

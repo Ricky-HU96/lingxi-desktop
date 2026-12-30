@@ -118,7 +118,7 @@ namespace LingxiDesk
             if (!Active || disposed) return;
             foreach (var z in Model.Widgets)
             {
-                if (z.Kind!="weather" || z.Archived || z.Fold || z.Paused || z.City==null) continue;
+                if (z.Kind!="weather" || z.Archived || z.Fold || z.StackHidden || z.Paused || z.City==null) continue;
                 long elapsed = DateTime.UtcNow.Ticks - z.UpdatedUtc;
                 if (z.Forecast!=null && elapsed>=0 && elapsed < TimeSpan.FromMinutes(z.RefreshMinutes).Ticks) continue;
                 WeatherRequest r;
@@ -134,6 +134,41 @@ namespace LingxiDesk
             if (Home.WidgetsPage) Home.Refresh();
         }
 
+        // 同坐标的并发请求复用网络任务。最后一个订阅者退出时才取消传输。
+        sealed class ForecastJob
+        {
+            internal readonly CancellationTokenSource Stop=new CancellationTokenSource();
+            internal Task<WeatherReport> Fetch;
+            internal int Clients,Waiters;
+        }
+        readonly Dictionary<Tuple<double,double>,ForecastJob> forecasts=new Dictionary<Tuple<double,double>,ForecastJob>();
+        async Task<WeatherReport> Forecast(WeatherCity city,CancellationToken cancel)
+        {
+            var key=Tuple.Create(city.Latitude,city.Longitude);
+            ForecastJob job;
+            if (!forecasts.TryGetValue(key,out job) || job.Stop.IsCancellationRequested)
+            {
+                job=new ForecastJob();
+                try { job.Fetch=GetForecast(city,job.Stop.Token); }
+                catch { job.Stop.Dispose(); throw; }
+                forecasts[key]=job;
+            }
+            Interlocked.Increment(ref job.Clients);
+            job.Waiters++;
+            try
+            {
+                using (cancel.Register(delegate {
+                    if (Interlocked.Decrement(ref job.Clients)==0 && !job.Fetch.IsCompleted) job.Stop.Cancel();
+                })) return await job.Fetch;
+            }
+            finally
+            {
+                ForecastJob active;
+                if (forecasts.TryGetValue(key,out active) && active==job) forecasts.Remove(key);
+                if (--job.Waiters==0) job.Stop.Dispose();
+            }
+        }
+
         internal async void RefreshWeather(Zone z, bool automatic=false)
         {
             if (disposed || z.Archived || z.Fold || z.Kind!="weather" || z.City==null ||
@@ -146,7 +181,7 @@ namespace LingxiDesk
                 WeatherReport report = null;
                 try
                 {
-                    report = await GetForecast(z.City,source.Token);
+                    report = await Forecast(z.City,source.Token);
                     if (!WeatherService.Valid(report)) request.Error = "预报数据不完整";
                 }
                 catch (OperationCanceledException) { request.Error = "更新已取消"; }

@@ -96,7 +96,7 @@ namespace LingxiDesk
             panel.Children.Add(notes);
             var bar=new ProgressBar { Height=5,Maximum=100,Visibility=Visibility.Collapsed };
             panel.Children.Add(bar);
-            body.Children.Add(new Border { Background=View.Brush("#EFF5FC"),CornerRadius=new CornerRadius(10),
+            body.Children.Add(new Border { Background=Fluent.Card,CornerRadius=new CornerRadius(10),
                 Margin=new Thickness(0,9,0,7),Padding=new Thickness(16,15,16,10),Child=panel });
             body.Children.Add(Hint("启动后及每 6 小时自动检查 GitHub 正式版。有新版会提示，确认更新后会保存布局、退出并重新打开软件。"));
             var links=View.Row();
@@ -107,11 +107,13 @@ namespace LingxiDesk
                 {
                     var text=new TextBox { Text=reader.ReadToEnd(), IsReadOnly=true, TextWrapping=TextWrapping.Wrap,
                         VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Padding=new Thickness(16) };
-                    new Window { Owner=window, Title="许可协议 · MITNC-1.1", Width=660, Height=500,
-                        WindowStartupLocation=WindowStartupLocation.CenterOwner, Content=text }.ShowDialog();
+                    WidgetPalette.Edit(text);
+                    Fluent.Attach(new Window { Owner=window, Title="许可协议 · MITNC-1.1", Width=660, Height=500,
+                        WindowStartupLocation=WindowStartupLocation.CenterOwner, Content=text }).ShowDialog();
                 }
             },false,true));
             body.Children.Add(links);
+            body.Children.Add(Hint("素织、玄岩纹理来自 Poly Haven（CC0）。山岚采用大都会艺术博物馆开放馆藏（公有领域）。"));
             Action describe=delegate {
                 state.Text=pending==null ? "软件更新" : "发现新版本 "+pending.Version;
                 notes.Text=pending==null ? "点击「检查更新」查看最新版本。有新版时会自动下载并校验，安装前会请你确认。" :
@@ -152,9 +154,9 @@ namespace LingxiDesk
                     bar.Visibility=Visibility.Collapsed;
                     state.Text="已校验安装包 "+pending.Version;
                     string summary=pending.Notes.Length>220 ? pending.Notes.Substring(0,220)+"…" : pending.Notes;
-                    if (MessageBox.Show(window,"更新到 "+pending.Version+" 需要退出灵犀桌面。是否现在退出应用并开始更新？\n\n"+
+                    if (!View.Confirm(window,"更新到 "+pending.Version+" 需要退出灵犀桌面。是否现在退出应用并开始更新？\n\n"+
                         "选择「是」将保存布局、退出并在更新后重新打开。选择「否」将暂停更新。\n\n"+summary,"退出并更新",
-                        MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
+                        "是，退出并更新","否，暂停更新"))
                     {
                         paused=file; file=null;
                         state.Text="更新已暂停"; notes.Text="灵犀桌面继续运行。点「继续更新」可使用已下载的安装包，关闭窗口将清除本次下载。";

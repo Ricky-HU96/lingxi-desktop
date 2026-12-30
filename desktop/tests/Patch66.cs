@@ -271,16 +271,16 @@ namespace LingxiDesk
         {
             string folder=Path.Combine(path,"自动更新");
             Directory.CreateDirectory(folder);
-            string v="0.6.10",name="LingxiDesk-"+v+"-x64-Setup.exe";
+            string v="0.7.10",name="LingxiDesk-"+v+"-x64-Setup.exe";
             string json="{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v"+v+"\",\"assets\":[{\"state\":\"uploaded\","+
                 "\"name\":\""+name+"\",\"size\":3,\"digest\":\"sha256:"+new string('a',64)+"\",\"browser_download_url\":\""+
                 DeskUpdate.Repository+"/releases/download/v"+v+"/"+name+"\"}]}";
             var test=DeskUpdate.Parse(json);
-            Check(test.Version>new Version("0.6.9") && DeskUpdate.Current.ToString()=="0.6.8","数字版本排序");
+            Check(test.Version>new Version("0.7.9") && DeskUpdate.Current.ToString()=="0.7.0","数字版本排序");
             Reject(()=>DeskUpdate.Parse(json.Replace("false","true")));
             Reject(()=>DeskUpdate.Parse(json.Replace("github.com","example.invalid")));
             Reject(()=>DeskUpdate.Parse(json.Replace("sha256:","")));
-            Reject(()=>DeskUpdate.Parse(json.Replace("v0.6.10","v0.6.10-beta")));
+            Reject(()=>DeskUpdate.Parse(json.Replace("v0.7.10","v0.7.10-beta")));
             Check(!DeskUpdate.AssetHost(new Uri("https://release-assets.githubusercontent.com.invalid/demo")) &&
                 !DeskUpdate.AssetHost(new Uri("http://release-assets.githubusercontent.com/demo")),"重定向约束");
             foreach (int length in new [] { 2,3,4 })
