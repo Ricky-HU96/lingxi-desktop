@@ -168,7 +168,7 @@ namespace LingxiDesk
                     if (locked.Length!=Size || !String.Equals(BitConverter.ToString(sha.ComputeHash(locked)).Replace("-",""),Hash,StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("安装包完整性校验失败，已停止更新。");
                 var info=FileVersionInfo.GetVersionInfo(file);
-                if (info.ProductName!="灵犀桌面整理" || info.FileDescription!="灵犀桌面整理安装程序" ||
+                if ((info.ProductName!="灵犀桌面整理" && info.ProductName!="灵犀桌面管家") || info.FileDescription!=info.ProductName+"安装程序" ||
                     info.FileVersion!=Version+".0" || info.CompanyName!="Ricky-HU96")
                     throw new InvalidDataException("安装包的软件名称或版本不一致。");
                 return locked;

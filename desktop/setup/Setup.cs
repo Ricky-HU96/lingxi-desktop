@@ -11,12 +11,17 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 [assembly: AssemblyCompany("Ricky-HU96")]
+// 旧版更新器用安装包资源中的这两个字符串校验产品身份，保留其兼容标识。
+#if UNINSTALL
+[assembly: AssemblyProduct("灵犀桌面管家")]
+#else
 [assembly: AssemblyProduct("灵犀桌面整理")]
+#endif
 [assembly: AssemblyVersion(LingxiDesk.Setup.SetupEngine.VersionText + ".0")]
 [assembly: AssemblyFileVersion(LingxiDesk.Setup.SetupEngine.VersionText + ".0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 #if UNINSTALL
-[assembly: AssemblyTitle("灵犀桌面整理卸载程序")]
+[assembly: AssemblyTitle("灵犀桌面管家卸载程序")]
 #else
 [assembly: AssemblyTitle("灵犀桌面整理安装程序")]
 #endif
@@ -152,7 +157,7 @@ namespace LingxiDesk.Setup
             description.Text = Remove
                 ? "将移除程序和开始菜单快捷方式。\n桌面文件、分组、组件内容和个人设置都会保留。"
                 : (upgrade ? "将在原位置更新程序，保留分组、组件内容和个人设置。" : "安装完成后，可从开始菜单打开应用。") +
-                  "\n不会创建桌面快捷方式，也不会设置开机自启。";
+                  "\n登录后自动恢复桌面可在「设置 → 开机启动」中开启。";
             if (Remove) launch.Visibility = Visibility.Collapsed;
             confirm.Content = "确认" + action;
             cancel.Click += delegate { window.Close(); };
@@ -165,7 +170,7 @@ namespace LingxiDesk.Setup
                 {
                     if (upgrade && !preview && engine.AppRunning())
                     {
-                        if (MessageBox.Show(window,"更新需要退出灵犀桌面。是否现在退出应用并开始更新？\n\n选择「是」会保存布局并正常退出，选择「否」将暂停更新。",
+                        if (MessageBox.Show(window,"更新需要退出灵犀桌面管家。是否现在退出应用并开始更新？\n\n选择「是」会保存布局并正常退出，选择「否」将暂停更新。",
                             "退出并更新",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                         {
                             heading.Text="更新已暂停";
@@ -173,7 +178,7 @@ namespace LingxiDesk.Setup
                             confirm.IsEnabled=true;
                             return;
                         }
-                        heading.Text="正在退出灵犀桌面…";
+                        heading.Text="正在退出灵犀桌面管家…";
                         exiting=true; cancel.IsEnabled=false;
                         try { await System.Threading.Tasks.Task.Run((Action)engine.ExitForUpgrade); }
                         finally { exiting=false; cancel.IsEnabled=true; heading.Text=window.Title; }
@@ -212,7 +217,7 @@ namespace LingxiDesk.Setup
                     folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LingxiDesk");
                     description.Text = "程序已卸载。重新安装后可以继续使用已有设置。";
                 }
-                else description.Text = "现在可以在开始菜单搜索「灵犀桌面整理」打开应用。";
+                else description.Text = "现在可以在开始菜单搜索「灵犀桌面管家」打开应用。";
             };
             return window;
         }

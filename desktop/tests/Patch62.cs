@@ -108,8 +108,9 @@ namespace LingxiDesk
                 c.PurgeWidget(current);
                 c.PurgeWidget(original);
                 Check(c.Model.Widgets.Single()==current && c.Model.Presets.Single().Slots.All(s=>s.Key!=original.Key),"删除其他成员或模板残留");
+                string xmlWarning;
                 foreach (string p in new [] {file,file+".bak"})
-                    Check(!File.ReadAllText(p).Contains(original.Key) && File.ReadAllText(p).Contains("保留内容"),"删除没有持久化");
+                    Check(!File.ReadAllText(p).Contains(original.Key) && !File.ReadAllText(p).Contains("保留内容") && new LayoutFile(folder).Load(out xmlWarning).Widgets.Single().Text=="保留内容","删除没有持久化");
                 while (c.CanUndo)
                 {
                     c.Undo();

@@ -122,7 +122,7 @@ namespace LingxiDesk
         }
 
         // 用独立文字作空白提示，避免将提示内容写进便签或待办。
-        static Grid Editor(TextBox input, string hint, bool multiline, double size = 13)
+        internal static Grid Editor(TextBox input, string hint, bool multiline, double size = 13)
         {
             var grid = new Grid();
             input.Background = Brushes.Transparent;

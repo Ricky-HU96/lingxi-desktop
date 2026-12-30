@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$AppExe,
     [Parameter(Mandatory = $true)][string]$OutputExe,
-    [Parameter(Mandatory = $true)][string]$Icon
+    [Parameter(Mandatory = $true)][string]$Icon,
+    [string]$SigningThumbprint,[string]$TimestampServer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,8 +18,21 @@ $OutputExe = [IO.Path]::GetFullPath($OutputExe)
 if ($OutputExe -eq $AppExe -or $OutputExe -eq $Icon -or [IO.Path]::GetExtension($OutputExe) -ne '.exe') {
     throw '安装包输出路径必须单独指定为一个可执行文件。'
 }
+function Set-DeskReleaseSignature([string]$File) {
+    if (!$SigningThumbprint) { return }
+    if ($SigningThumbprint -notmatch '^[a-fA-F0-9]{40}$' -or $TimestampServer -notmatch '^https?://') {
+        throw '签名需提供证书指纹和签发机构的时间戳地址。'
+    }
+    $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Thumbprint -eq $SigningThumbprint -and $_.HasPrivateKey }
+    if (!$cert) { throw '找不到指定的代码签名证书。' }
+    $result = Set-AuthenticodeSignature -FilePath $File -Certificate $cert -HashAlgorithm SHA256 -TimestampServer $TimestampServer
+    if ($result.Status -ne 'Valid' -or !(Get-AuthenticodeSignature -LiteralPath $File).TimeStamperCertificate) {
+        throw '签名或时间戳校验失败，已中止打包。'
+    }
+}
+
 $app = [Diagnostics.FileVersionInfo]::GetVersionInfo($AppExe)
-if ($app.ProductName -ne '灵犀桌面整理' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.7.0.0') {
+if ($app.ProductName -ne '灵犀桌面管家' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.7.1.0') {
     throw '主程序的产品名称、发布者或版本与安装包不一致。'
 }
 if ([IO.File]::Exists($OutputExe)) {
@@ -55,10 +69,13 @@ $options = @(
 )
 $sources = @("$PSScriptRoot\Setup.cs", "$PSScriptRoot\SetupEngine.cs")
 try {
+    Set-DeskReleaseSignature $AppExe
     & $compiler @options '/define:UNINSTALL' "/out:$uninstaller" @sources
     if ($LASTEXITCODE -ne 0) { throw '卸载程序编译失败。' }
+    Set-DeskReleaseSignature $uninstaller
     & $compiler @options "/resource:$AppExe,LingxiDesk.exe" "/resource:$uninstaller,Uninstall.exe" "/out:$installer" @sources
     if ($LASTEXITCODE -ne 0) { throw '安装程序编译失败。' }
+    Set-DeskReleaseSignature $installer
     if ([IO.File]::Exists($OutputExe)) {
         [IO.File]::Replace($installer, $OutputExe, $previousInstaller)
     } else {

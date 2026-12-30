@@ -130,7 +130,7 @@ namespace LingxiDesk
                 MaxLength=8000,MinHeight=23,MaxHeight=63,VerticalContentAlignment=VerticalAlignment.Center,
                 AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,FontFamily=View.Font,FontSize=13,
                 Foreground=View.Brush(View.Ink),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
-                AllowDrop=false,ToolTip="回车发送，Shift + 回车换行" };
+                AllowDrop=false,ToolTip="回车发送 · Alt + 回车换行" };
             WidgetPalette.Edit(input);
             AutomationProperties.SetName(input,library ? "知识库问题" : "聊天消息");
             placeholder=View.Text(library ? "输入知识库问题…" : "输入消息…",13,View.Muted);
@@ -140,11 +140,18 @@ namespace LingxiDesk
                 placeholder.Visibility=input.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
                 send.IsEnabled=session.Busy || !String.IsNullOrWhiteSpace(session.Draft);
             };
-            input.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
-                if (e.Key!=Key.Enter || Keyboard.Modifiers!=ModifierKeys.None) return;
+            var box=input;
+            bool composing=false;
+            TextCompositionManager.AddPreviewTextInputStartHandler(box,delegate { composing=true; });
+            box.AddHandler(TextCompositionManager.PreviewTextInputEvent,new TextCompositionEventHandler(delegate { composing=false; }),true);
+            box.LostKeyboardFocus+=delegate { composing=false; };
+            box.AddHandler(Keyboard.PreviewKeyDownEvent,new KeyEventHandler(delegate(object sender,KeyEventArgs e) {
+                if (composing || e.Key==Key.ImeProcessed) return;
+                var key=e.Key==Key.System ? e.SystemKey : e.Key;
+                if (key!=Key.Enter) return;
                 e.Handled=true;
-                if (!session.Busy && send.IsEnabled) Submit();
-            };
+                if (!e.IsRepeat) HandleEnter(box,Keyboard.Modifiers,session.Busy,Submit);
+            }),true);
             canvas.Children.Add(input); canvas.Children.Add(placeholder);
             var editor=new Border { CornerRadius=new CornerRadius(8),
                 BorderThickness=new Thickness(1),Padding=new Thickness(8,5,6,5),Child=canvas };
@@ -164,9 +171,25 @@ namespace LingxiDesk
             label=null;
         }
 
+        internal static void HandleEnter(TextBox editor,ModifierKeys modifiers,bool busy,Action sendMessage)
+        {
+            if (modifiers==ModifierKeys.Alt)
+            {
+                int start=editor.SelectionStart;
+                var newline=Environment.NewLine;
+                if (editor.MaxLength>0 && editor.Text.Length-editor.SelectionLength+newline.Length>editor.MaxLength) return;
+                editor.SelectedText=newline;
+                editor.Select(start+newline.Length,0);
+                int line=editor.GetLineIndexFromCharacterIndex(editor.CaretIndex);
+                if (line>=0) editor.ScrollToLine(line);
+            }
+            else if (modifiers==ModifierKeys.None && !busy && !String.IsNullOrWhiteSpace(editor.Text)) sendMessage();
+        }
+
         async void Submit()
         {
             if (session.Redraw!=Draw) return;
+            if (send.IsKeyboardFocusWithin && input.IsVisible) input.Focus();
             if (session.Busy) { session.Stop(); return; }
             if (library && session.Book==null) { PickBook(); return; }
             await session.Send();
@@ -277,6 +300,7 @@ namespace LingxiDesk
                 library ? (book!=null && book.Locked ? "受限知识库 · 按库内策略选择模型" : "所选资料可能由灵犀配置的外部模型处理") :
                 "会话保存在灵犀，可能使用已配置的外部模型";
             notice.ToolTip=notice.Text;
+            if (session.Notice.Length==0 && !busy && input.Text.Length==0) notice.Text="回车发送 · Alt + 回车换行";
             question.Text=session.Question;
             question.ToolTip=session.Question;
             question.Visibility=session.Question.Length==0 ? Visibility.Collapsed : Visibility.Visible;

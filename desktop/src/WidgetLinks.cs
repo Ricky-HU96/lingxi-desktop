@@ -50,11 +50,14 @@ namespace LingxiDesk
             if (create) { Remember(); dest=Model.AddWidget(kind); }
             if (kind=="note")
             {
-                string before=dest.Text ?? "";
-                dest.Text=before+(before.Length>0 && !before.EndsWith("\n") ? Environment.NewLine : "")+value;
+                var page=Page(dest);
+                if (!String.IsNullOrEmpty(page.Format)) { page=new NotePage(); dest.Notes.Insert(0,page); dest.ChoosePage(page); }
+                string before=page.Body ?? "";
+                page.Body=before+(before.Length>0 && !before.EndsWith("\n") ? Environment.NewLine : "")+value;
+                SavePage(dest,page);
             }
             else dest.Tasks.Add(new DeskTask { Text=value });
-            dest.ContentRevision++;
+            Publish(null); dest.ContentRevision++;
             Model.BringForward(dest);
             dest.Fold=false;
             Save(); Update();

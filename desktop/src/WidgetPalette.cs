@@ -113,6 +113,7 @@ namespace LingxiDesk
             else text.Foreground=View.Brush(color);
         }
 
+        internal static void FieldInk(Control field) { Use(field,Control.ForegroundProperty,TextKeys[View.Ink]); }
         internal static void Edit(TextBox field)
         {
             Use(field,Control.ForegroundProperty,TextKeys[View.Ink]);

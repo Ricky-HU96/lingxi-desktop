@@ -50,7 +50,7 @@ namespace LingxiDesk
             if (disposed) return;
             if (aboutWindow!=null) { aboutWindow.Activate(); return; }
             var owner=Home.IsVisible && Home.WindowState!=WindowState.Minimized ? Home : null;
-            var window=ServiceWindow(owner,next==null ? "关于软件" : "灵犀桌面 · 发现新版本",530,465);
+            var window=ServiceWindow(owner,next==null ? "关于软件" : "灵犀桌面管家 · 发现新版本",530,465);
             aboutWindow=window;
             try
             {
@@ -74,7 +74,7 @@ namespace LingxiDesk
             var header=new DockPanel();
             View.Docked(header,new Image { Source=View.AppIcon,Width=54,Height=54,Margin=new Thickness(0,0,14,0) });
             var brand=new StackPanel();
-            brand.Children.Add(View.Text("灵犀桌面整理",21,View.Ink,true));
+            brand.Children.Add(View.Text("灵犀桌面管家",21,View.Ink,true));
             brand.Children.Add(Hint("版本 "+DeskUpdate.Current+"    ·    64 位 Windows    ·    Ricky-HU96"));
             header.Children.Add(brand);
             View.Docked(root,header,Dock.Top);
@@ -154,12 +154,12 @@ namespace LingxiDesk
                     bar.Visibility=Visibility.Collapsed;
                     state.Text="已校验安装包 "+pending.Version;
                     string summary=pending.Notes.Length>220 ? pending.Notes.Substring(0,220)+"…" : pending.Notes;
-                    if (!View.Confirm(window,"更新到 "+pending.Version+" 需要退出灵犀桌面。是否现在退出应用并开始更新？\n\n"+
+                    if (!View.Confirm(window,"更新到 "+pending.Version+" 需要退出灵犀桌面管家。是否现在退出应用并开始更新？\n\n"+
                         "选择「是」将保存布局、退出并在更新后重新打开。选择「否」将暂停更新。\n\n"+summary,"退出并更新",
                         "是，退出并更新","否，暂停更新"))
                     {
                         paused=file; file=null;
-                        state.Text="更新已暂停"; notes.Text="灵犀桌面继续运行。点「继续更新」可使用已下载的安装包，关闭窗口将清除本次下载。";
+                        state.Text="更新已暂停"; notes.Text="灵犀桌面管家继续运行。点「继续更新」可使用已下载的安装包，关闭窗口将清除本次下载。";
                         action.Content=View.Text("继续更新",13,"#FFFFFF",true);
                         return;
                     }

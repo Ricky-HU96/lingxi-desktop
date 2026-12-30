@@ -191,7 +191,7 @@ namespace LingxiDesk
             if (z.IsWidget && z.Kind!="weather" && zone == z && widgetStyle == style) { Position(); return; }
             CloseOverview();
             widgetStyle = style;
-            zone = z; Title = "灵犀桌面 · " + z.Title;
+            zone = z; Title = "灵犀桌面管家 · " + z.Title;
             var old = Content as FrameworkElement;
             double offset = old != null && old.Tag is ScrollViewer ? ((ScrollViewer)old.Tag).VerticalOffset : 0;
             if (zone.AutoFit) controller.Refit(zone);
@@ -379,6 +379,10 @@ namespace LingxiDesk
                 AllowDrop = !z.IsWidget, SnapsToDevicePixels = true };
             var grid = new Grid();
             surface.Child = grid;
+            surface.PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) {
+                if (c.Selected.Count!=0 && Keyboard.Modifiers==ModifierKeys.None)
+                    c.ClearOutsideTile(e.OriginalSource as DependencyObject);
+            };
             WidgetPalette.Install(surface,theme);
             if (z.IsWidget) GlassScroll.Apply(surface,theme.Dark,desktop && !z.Locked,opacity<=.4);
             if (theme.Glass) GlassSurface.Decorate(surface,grid,z.Tint,opacity,20,true);
@@ -484,6 +488,14 @@ namespace LingxiDesk
                 delegate(string text) { c.ShareText(more,text,true); }));
             else if (z.Kind=="ocr") dock.Children.Add(OcrCard.Build(c,z,!desktop));
             else if (z.Kind=="chat" || z.Kind=="knowledge") dock.Children.Add(ConversationCard.Build(c,z,!desktop));
+            else if (desktop && z.Kind=="note") dock.Children.Add(new NotebookView(c,z).Root);
+            else if (desktop && z.Kind=="todo") dock.Children.Add(new TaskView(c,z).Root);
+            else if (z.Kind=="calendar") dock.Children.Add(new AgendaCard(z,!desktop,c).Root);
+            else if (!desktop && z.Kind=="note" && !String.IsNullOrEmpty(z.SharedPage))
+            {
+                var copy=z.Copy(); copy.Text=c.Page(z).Body;
+                dock.Children.Add(WidgetContent.Build(copy,c.SaveLater,true));
+            }
             else if (z.IsWidget) dock.Children.Add(WidgetContent.Build(z, c.SaveLater, !desktop));
             else
             {
@@ -574,6 +586,7 @@ namespace LingxiDesk
             var button = View.Button(item.Name, null, delegate { }, false, true);
             GlassSurface.Protect(label,theme,c.Model.Alpha(z)/100.0,button);
             button.Content = content; button.Tag = item;
+            button.FocusVisualStyle=null;
             button.BorderThickness = new Thickness(1);
             c.Track(button);
             button.Margin = new Thickness(1); button.Width = PanelLayout.CellWidth(size)-2;

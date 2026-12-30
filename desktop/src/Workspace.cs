@@ -27,7 +27,7 @@ namespace LingxiDesk
             var brand=View.Row();
             brand.Margin=new Thickness(9,6,0,24);
             brand.Children.Add(new Image { Width=32,Height=32,Source=View.AppIcon });
-            var name=View.Text("灵犀桌面",16,View.Ink,true);
+            var name=View.Text("灵犀桌面管家",16,View.Ink,true);
             name.Margin=new Thickness(12,0,0,0);
             brand.Children.Add(name);
             View.Docked(rail,brand,Dock.Top);

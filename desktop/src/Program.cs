@@ -5,11 +5,11 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Media.Imaging;
 
-[assembly: AssemblyTitle("灵犀桌面整理")]
-[assembly: AssemblyProduct("灵犀桌面整理")]
+[assembly: AssemblyTitle("灵犀桌面管家")]
+[assembly: AssemblyProduct("灵犀桌面管家")]
 [assembly: AssemblyCompany("Ricky-HU96")]
-[assembly: AssemblyVersion("0.7.0.0")]
-[assembly: AssemblyFileVersion("0.7.0.0")]
+[assembly: AssemblyVersion("0.7.1.0")]
+[assembly: AssemblyFileVersion("0.7.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LingxiDesk
@@ -45,6 +45,7 @@ namespace LingxiDesk
                     LoadIcon();
                     string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LingxiDesk");
                     desk = new DeskController(folder, null);
+                    app.Deactivated+=delegate { if (!desk.Closed && desk.Selected.Count>0) desk.ClearPicks(); };
                     app.SessionEnding += delegate { desk.Dispose(); };
                     app.Exit += delegate { desk.Dispose(); };
                     app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) {
@@ -56,7 +57,7 @@ namespace LingxiDesk
                     var wait = ThreadPool.RegisterWaitForSingleObject(activate, delegate {
                         if (!app.Dispatcher.HasShutdownStarted) app.Dispatcher.BeginInvoke(new Action(desk.Show));
                     }, null, Timeout.Infinite, false);
-                    try { desk.Start(); return app.Run(); }
+                    try { desk.Start(SignIn.Requested(args)); return app.Run(); }
                     finally { wait.Unregister(null); }
                 }
                 catch (Exception ex)

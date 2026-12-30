@@ -49,7 +49,7 @@
       <StackPanel Orientation="Horizontal" Margin="28,27,28,24">
         <Image Name="Logo" Height="56" Width="56" RenderOptions.BitmapScalingMode="HighQuality"/>
         <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-          <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="25" Text="安装灵犀桌面整理"/>
+          <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="25" Text="安装灵犀桌面管家"/>
           <TextBlock Name="Subtitle" Margin="0,4,0,0" FontSize="13" Foreground="{DynamicResource Muted}"/>
         </StackPanel>
       </StackPanel>
@@ -63,7 +63,7 @@
       </Border>
       <Border Background="{DynamicResource Sheet}" Padding="27,18" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Edge}"><Grid>
         <CheckBox Name="Launch" VerticalAlignment="Center" HorizontalAlignment="Left"
-                  Foreground="{DynamicResource Ink}" Content="完成后打开灵犀桌面整理" VerticalContentAlignment="Center"/>
+                  Foreground="{DynamicResource Ink}" Content="完成后打开灵犀桌面管家" VerticalContentAlignment="Center"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
           <Button Name="Cancel" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" IsCancel="True" Content="取消" Margin="0,0,10,0"/>
           <Button Name="Confirm" Background="{DynamicResource Accent}" Foreground="White" FontWeight="SemiBold"

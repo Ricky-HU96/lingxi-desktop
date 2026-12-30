@@ -27,7 +27,7 @@ namespace LingxiDesk
         internal Home(DeskController controller)
         {
             c = controller;
-            Title = "灵犀桌面整理"; Icon = View.AppIcon;
+            Title = "灵犀桌面管家"; Icon = View.AppIcon;
             Width = Math.Min(1100, SystemParameters.WorkArea.Width-24);
             Height = Math.Min(760, SystemParameters.WorkArea.Height-28);
             MinWidth = Math.Min(760, Width); MinHeight = Math.Min(470, Height);

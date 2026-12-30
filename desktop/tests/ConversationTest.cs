@@ -84,8 +84,15 @@ namespace LingxiDesk
             online=true; chat.Reset();
             panel.UpdateLayout();
             var input=Find<TextBox>(panel).Single();
+            int submitted=0;
+            input.Text="上文下文"; input.Select(2,0);
+            ConversationCard.HandleEnter(input,System.Windows.Input.ModifierKeys.Alt,false,delegate { submitted++; });
+            Check(input.Text=="上文"+Environment.NewLine+"下文" && submitted==0,"换行位置");
+            ConversationCard.HandleEnter(input,System.Windows.Input.ModifierKeys.Shift,false,delegate { submitted++; });
+            ConversationCard.HandleEnter(input,System.Windows.Input.ModifierKeys.None,true,delegate { submitted++; });
+            Check(submitted==0,"组合键或忙碌时误发送");
             input.Text="校对文件时应该先看哪些内容？";
-            Click(panel,"发送");
+            ConversationCard.HandleEnter(input,System.Windows.Input.ModifierKeys.None,false,delegate { Click(panel,"发送"); });
             Check(chat.Answer=="先核对标题和日期。" && input.Text=="" && !chat.Busy && sent.Count==1,"分段回复和思考段过滤");
             LayoutTest.Render(panel,295,222,Path.Combine(output,"聊天卡片样例.png"));
             input.Text="下一步呢？"; Click(panel,"发送");

@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$Tests, [switch]$SkipSetup, [switch]$LiveWeather)
+param([switch]$Tests, [switch]$SkipSetup, [switch]$LiveWeather,[string]$SigningThumbprint,[string]$TimestampServer)
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PSScriptRoot 'dist'
 $build = Join-Path $PSScriptRoot 'build'
@@ -8,7 +8,7 @@ $fw = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $fw 'csc.exe'
 $icon = Join-Path $build 'Desk.ico'
 $app = Join-Path $build 'LingxiDesk.exe'
-$package = Join-Path $out 'LingxiDesk-0.7.0-x64-Setup.exe'
+$package = Join-Path $out 'LingxiDesk-0.7.1-x64-Setup.exe'
 & $compiler /nologo /target:exe /platform:x64 /codepage:65001 /reference:System.Drawing.dll "/out:$build\MakeIcon.exe" "$PSScriptRoot\tools\MakeIcon.cs"
 if ($LASTEXITCODE) { throw '图标工具编译失败' }
 & "$build\MakeIcon.exe" $icon
@@ -29,7 +29,7 @@ $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\src" -File -Filter '*.cs'
 & $compiler @options /target:winexe "/out:$app" @sources
 if ($LASTEXITCODE) { throw '桌面程序编译失败' }
 if ($Tests -or $LiveWeather) {
-    $cases = @('LayoutTest','PhaseTwo','PhaseThree','WeatherServiceTest','BasicWidgetsTest','GlassTest','OcrTest','ConversationTest','ClientTest','PhaseFour','ParcelTest','PhaseFive','Patch51','PhaseSix','AgendaTest','Patch62','Patch63','Patch64','Patch65','Patch66','Patch68','Patch70') | ForEach-Object { "$PSScriptRoot\tests\$_.cs" }
+    $cases = @('LayoutTest','PhaseTwo','PhaseThree','WeatherServiceTest','BasicWidgetsTest','GlassTest','OcrTest','ConversationTest','ClientTest','PhaseFour','ParcelTest','PhaseFive','Patch51','PhaseSix','AgendaTest','Patch62','Patch63','Patch64','Patch65','Patch66','Patch68','Patch70','Patch71') | ForEach-Object { "$PSScriptRoot\tests\$_.cs" }
     & $compiler @options /target:exe /main:LingxiDesk.LayoutTest "/out:$build\LayoutTest.exe" @sources @cases
     if ($LASTEXITCODE) { throw '布局测试编译失败' }
     $mode = if ($LiveWeather) { '--live-weather' } else { '--offline' }
@@ -45,11 +45,11 @@ if ($Tests -or $LiveWeather) {
     if ($LASTEXITCODE) { throw "守护进程模拟测试失败 $LASTEXITCODE" }
 }
 if (!$SkipSetup) {
-    & "$PSScriptRoot\setup\Build-Setup.ps1" -AppExe $app -OutputExe $package -Icon $icon
+    & "$PSScriptRoot\setup\Build-Setup.ps1" -AppExe $app -OutputExe $package -Icon $icon -SigningThumbprint $SigningThumbprint -TimestampServer $TimestampServer
     if ($Tests -or $LiveWeather) {
         & $package --self-test | Out-String
         if ($LASTEXITCODE) { throw '安装器隔离测试失败' }
-        foreach ($ver in @('0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.5.1','0.6.0','0.6.1','0.6.2','0.6.3','0.6.4','0.6.5','0.6.6','0.6.7','0.6.8')) {
+        foreach ($ver in @('0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.5.1','0.6.0','0.6.1','0.6.2','0.6.3','0.6.4','0.6.5','0.6.6','0.6.7','0.6.8','0.7.0')) {
             $old = Join-Path $out "LingxiDesk-$ver-x64-Setup.exe"
             if (!(Test-Path -LiteralPath $old)) { Write-Warning "缺少 $ver 原包，未做该版升级验证"; continue }
             & $package --upgrade-test $old | Out-String

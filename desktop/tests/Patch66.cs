@@ -244,7 +244,8 @@ namespace LingxiDesk
                 timer.Start();
                 int code=app.Run();
                 timer.Stop();
-                return code==0 && c.Closed && File.ReadAllText(Path.Combine(temp,"布局","layout.xml")).Contains("验证正常退出时保存") ? 0 : 3;
+                string reloadWarning;
+                return code==0 && c.Closed && new LayoutFile(Path.Combine(temp,"布局")).Load(out reloadWarning).Widgets.Any(w=>w.Text=="验证正常退出时保存") ? 0 : 3;
             }
         }
 
@@ -276,7 +277,7 @@ namespace LingxiDesk
                 "\"name\":\""+name+"\",\"size\":3,\"digest\":\"sha256:"+new string('a',64)+"\",\"browser_download_url\":\""+
                 DeskUpdate.Repository+"/releases/download/v"+v+"/"+name+"\"}]}";
             var test=DeskUpdate.Parse(json);
-            Check(test.Version>new Version("0.7.9") && DeskUpdate.Current.ToString()=="0.7.0","数字版本排序");
+            Check(test.Version>new Version("0.7.9") && DeskUpdate.Current.ToString()=="0.7.1","数字版本排序");
             Reject(()=>DeskUpdate.Parse(json.Replace("false","true")));
             Reject(()=>DeskUpdate.Parse(json.Replace("github.com","example.invalid")));
             Reject(()=>DeskUpdate.Parse(json.Replace("sha256:","")));

@@ -48,6 +48,7 @@ namespace LingxiDesk
     {
         internal void CalendarSettings(ItemsControl menu,Zone z,Window owner)
         {
+            View.Menu(menu,"显示本机待办与日程",delegate { Change(delegate { z.HideLocal=!z.HideLocal; z.ContentRevision++; }); },!z.HideLocal);
             View.Menu(menu,"打开系统日历",SystemCalendar.Open);
             View.Menu(menu,"日程接入教程…",delegate { AgendaGuide(owner); });
             View.Menu(menu,"跟随 Windhawk 日程",delegate {
@@ -127,9 +128,22 @@ namespace LingxiDesk
                 CornerRadius=new CornerRadius(size/2),Margin=new Thickness(1,0,1,0),VerticalAlignment=VerticalAlignment.Center };
         }
 
-        internal AgendaCard(Zone z,bool sample)
+        readonly DeskController desk;
+        bool Week { get { return zone.CalendarMode=="周"; } }
+        bool ListMode { get { return zone.CalendarMode=="列表"; } }
+        void Changed(Zone changed) { if (changed==null || changed.Kind=="todo") Draw(); }
+        IEnumerable<DeskTask> Local()
         {
-            zone=z; preview=sample;
+            return desk==null || zone.HideLocal ? Enumerable.Empty<DeskTask>() :
+                desk.Plans().Where(t=>t.Due>0 && !t.Done).OrderBy(t=>t.Start>0 ? t.Start : t.Due);
+        }
+        internal AgendaCard(Zone z,bool sample,DeskController controller=null)
+        {
+            zone=z; preview=sample; desk=controller;
+            if (desk!=null && !preview) {
+                Root.Loaded+=delegate { desk.PlannerChanged-=Changed; desk.PlannerChanged+=Changed; Draw(); };
+                Root.Unloaded+=delegate { desk.PlannerChanged-=Changed; };
+            }
             Root.RowDefinitions.Add(new RowDefinition { Height=new GridLength(preview ? 22 : 32) });
             Root.RowDefinitions.Add(new RowDefinition { Height=new GridLength(preview ? 17 : 21) });
             Root.RowDefinitions.Add(new RowDefinition());
@@ -148,19 +162,24 @@ namespace LingxiDesk
                     refresh=View.Tool("\uE72C","刷新日程",Load);
                     View.Docked(nav,refresh,Dock.Right);
                 }
-                next=View.Tool("\uE76C","下个月",delegate { Select(selected.AddMonths(1)); });
-                back=View.Tool("\uE76B","上个月",delegate { Select(selected.AddMonths(-1)); });
+                next=View.Tool("\uE76C","下个月",delegate { Select(Week ? selected.AddDays(7) : selected.AddMonths(1)); });
+                back=View.Tool("\uE76B","上个月",delegate { Select(Week ? selected.AddDays(-7) : selected.AddMonths(-1)); });
                 View.Docked(nav,next,Dock.Right);
                 var reset=View.Button("今天",null,delegate { today=DateTime.Today; Select(today); },false,true);
                 reset.MinHeight=0; reset.Margin=new Thickness(0); reset.Padding=new Thickness(5,0,5,0);
                 View.Docked(nav,reset,Dock.Right); View.Docked(nav,back,Dock.Right);
-                title.ToolTip="点击打开系统日历"; title.Cursor=Cursors.Hand;
-                title.MouseLeftButtonUp+=delegate { SystemCalendar.Open(); };
+                title.ToolTip="切换月、周和列表视图"; title.Cursor=Cursors.Hand;
+                title.MouseLeftButtonUp+=delegate {
+                    var menu=new ContextMenu();
+                    foreach (string mode in new[]{"月","周","列表"})
+                        View.Menu(menu,mode+"视图",delegate { zone.CalendarMode=mode; Size(); Draw(); if (desk!=null) desk.SaveLater(); },zone.CalendarMode==mode);
+                    View.Popup(title,menu);
+                };
                 Root.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
                     if (e.Key!=Key.Left && e.Key!=Key.Right) return;
                     Select(selected.AddDays(e.Key==Key.Left ? -1 : 1));
                     int index=(selected-month).Days+WidgetContent.FirstWeekday(month);
-                    days.Children[index].Focus(); e.Handled=true;
+                    days.Children[Week || ListMode ? index%7 : index].Focus(); e.Handled=true;
                 };
             }
             nav.Children.Add(title);
@@ -177,6 +196,8 @@ namespace LingxiDesk
             agenda.RowDefinitions.Add(new RowDefinition { Height=new GridLength(24) });
             agenda.RowDefinitions.Add(new RowDefinition());
             var head=new DockPanel();
+            if (desk!=null && !preview)
+                View.Docked(head,View.Tool("\uE710","当天添加待办或日程",delegate { desk.Plan(Root,null,selected); }),Dock.Right);
             state.Margin=new Thickness(6,0,0,0); View.Docked(head,state,Dock.Right);
             head.Children.Add(summary); agenda.Children.Add(head);
             scroll.Content=entries; Grid.SetRow(scroll,1); agenda.Children.Add(scroll);
@@ -191,6 +212,7 @@ namespace LingxiDesk
         {
             double h=Root.ActualHeight;
             double extent=preview || h<300 ? 0 : Math.Min(158,Math.Max(55,h-315));
+            if (!preview && (Week || ListMode)) extent=Math.Max(0,h-111);
             bool more=h-extent>=232;
             bool compact=h-extent<284;
             listRow.Height=new GridLength(extent);
@@ -276,7 +298,13 @@ namespace LingxiDesk
         {
             days.Children.Clear();
             int first=WidgetContent.FirstWeekday(month);
-            for (int i=0;i<42;i++)
+            bool narrow=Week || ListMode;
+            days.Rows=narrow ? 1 : 6;
+            if (narrow) first=first-7*((first+(selected-month).Days)/7);
+            var tasks=Local().ToLookup(t=>t.When.Date);
+            title.Text=month.ToString("yyyy年M月")+(narrow ? " · "+zone.CalendarMode : "")+(!preview ? " ▾" : "");
+            if (!preview) { back.ToolTip=Week ? "上一周" : "上个月"; next.ToolTip=Week ? "下一周" : "下个月"; }
+            for (int i=0;i<(narrow ? 7 : 42);i++)
             {
                 DateTime day=month.AddDays(i-first);
                 bool inside=day.Month==month.Month;
@@ -289,6 +317,7 @@ namespace LingxiDesk
                 string china=items.Any(e=>e.Kind=="work") ? "#AB4805" : items.Any(e=>e.Kind=="off") ? "#BC2537" : null;
                 if (inside) { solar=milan ? View.Blue : china ?? ink; subtitle=china ?? (milan ? View.Blue : View.Muted); }
                 var dots=items.Select(e=>Dot(e.Color)).Where(c=>c!=null).Distinct().Take(5).ToList();
+                if (tasks.Contains(day)) dots.Insert(0,"#0DA677");
                 var stack=new StackPanel { VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center };
                 var number=View.Text(day.Day.ToString(),full ? small ? 12 : 14 : 12,solar,chosen || now || milan || china!=null);
                 if (full && small) { number.LineStackingStrategy=LineStackingStrategy.BlockLineHeight; number.LineHeight=13; }
@@ -314,12 +343,26 @@ namespace LingxiDesk
                     Opacity=inside ? 1 : .44 };
                 if (preview) { days.Children.Add(face); continue; }
                 var b=View.Button(day.ToString("M月d日")+" "+lunarText,null,delegate {
-                    Select(day); if (listRow.Height.Value==0 && zone.FollowAgenda) PopupDay();
+                    Select(day); if (listRow.Height.Value==0 && (zone.FollowAgenda || desk!=null)) PopupDay();
                 },false,true);
                 b.Content=face; b.Margin=new Thickness(0); b.Padding=new Thickness(0); b.MinHeight=0;
                 b.IsEnabled=day.Year>=1901 && day.Year<=2100;
                 b.SizeChanged+=delegate { face.Width=Math.Max(0,b.ActualWidth-2); face.Height=Math.Max(0,b.ActualHeight-(small ? 0 : 1)); };
                 b.ToolTip=day.ToString("M月d日")+"  "+lunarText+(items.Count>0 ? "  ·  "+items.Count+" 项日程" : "");
+                if (desk!=null && !zone.HideLocal)
+                {
+                    if (tasks.Contains(day)) b.ToolTip+=" · "+tasks[day].Count()+" 项本机事项";
+                    b.AllowDrop=true;
+                    b.DragOver+=delegate(object s,DragEventArgs e) {
+                        e.Effects=e.Data.GetDataPresent(TaskView.Transfer,false) ? DragDropEffects.Move : DragDropEffects.None; e.Handled=true;
+                    };
+                    b.Drop+=delegate(object s,DragEventArgs e) {
+                        var id=e.Data.GetData(TaskView.Transfer,false) as string;
+                        var task=desk.Plans().FirstOrDefault(t=>t.Id==id);
+                        if (task!=null) { Select(day); desk.MovePlan(task,day); }
+                        e.Handled=true;
+                    };
+                }
                 days.Children.Add(b);
             }
             Detail();
@@ -328,10 +371,15 @@ namespace LingxiDesk
         {
             var menu=new ContextMenu();
             View.Menu(menu,summary.Text,null);
+            if (desk!=null) {
+                View.Menu(menu,"添加待办或日程…",delegate { desk.Plan(Root,null,selected); });
+                foreach(var t in Local().Where(t=>t.When.Date==selected))
+                    View.Menu(menu,t.Text+" · "+DeskController.Describe(t),delegate { desk.Plan(Root,t,null); });
+            }
             var list=ForSelectedDay();
             if (list.Count>0)
                 foreach (var item in list.OrderBy(e=>e.Start)) View.Menu(menu,Time(item)+"   "+item.Title,null);
-            else View.Menu(menu,state.Text+"  "+(busy ? "" : "暂无日程"),null);
+            else if (!Local().Any(t=>t.When.Date==selected)) View.Menu(menu,state.Text+"  "+(busy ? "" : "暂无日程"),null);
             View.Popup(Root,menu);
         }
         static string Time(AgendaEvent item)
@@ -353,6 +401,22 @@ namespace LingxiDesk
             entries.Children.Clear(); scroll.ScrollToTop();
             summary.Text=selected.ToString("M月d日")+"  "+Lunar(selected);
             state.Text="";
+            if (!preview && desk!=null)
+            {
+                foreach (var t in Local().Where(t=>ListMode ? t.When.Year==selected.Year && t.When.Month==selected.Month : t.When.Date==selected))
+                {
+                    var line=new DockPanel();
+                    var check=View.Docked(line,new CheckBox { VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(2) });
+                    check.Click+=delegate { desk.Complete(t,true); };
+                    var edit=View.Button(t.Text,null,delegate { desk.Plan(Root,t,null); },false,true);
+                    edit.MinHeight=25; edit.Padding=new Thickness(5,2,5,2); edit.Margin=new Thickness(0);
+                    edit.Content=View.Text(DeskController.Describe(t)+"  "+t.Text,12,View.Ink,true);
+                    edit.HorizontalContentAlignment=HorizontalAlignment.Left;
+                    edit.ToolTip=t.Text+" · "+DeskController.Describe(t);
+                    line.Children.Add(edit); entries.Children.Add(line);
+                }
+                if (!zone.FollowAgenda && entries.Children.Count>0) return;
+            }
             if (!zone.FollowAgenda)
             {
                 entries.Children.Add(View.Text("农历可直接使用，日程同步可选。",12,View.Muted));

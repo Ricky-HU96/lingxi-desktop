@@ -69,21 +69,25 @@ namespace LingxiDesk
                     screens = PlacementGrid.Signature();
                     Update();
                 }
+                RestoreOnLogin();
                 ReleaseIdleIndex();
+                Remind(DateTime.Now);
                 if (++ticks % 15 == 0) { Read(false); PollWeather(); }
             };
         }
 
-        internal void Start()
+        internal void Start(string login=null)
         {
             if (TestFolder == null)
             {
                 tray = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),
-                    Text = "灵犀桌面整理", Visible = true };
+                    Text = "灵犀桌面管家", Visible = true };
+                tray.BalloonTipClicked+=delegate { ShowReminders(); };
                 tray.DoubleClick += delegate { Show(); };
                 var menu = new Forms.ContextMenuStrip();
                 menu.Items.Add("打开整理面板", null, delegate { Show(); });
                 menu.Items.Add("组件中心", null, delegate { OpenWidgets(); });
+                menu.Items.Add("待办与日程提醒",null,delegate { ShowReminders(); });
                 menu.Items.Add("刷新图标", null, delegate { Read(true); });
                 menu.Items.Add("关于软件", null, delegate { About(); });
                 ScheduleUpdates();
@@ -95,7 +99,7 @@ namespace LingxiDesk
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory) }.Distinct(StringComparer.OrdinalIgnoreCase))
                     Watch(dir);
             }
-            Home.Show();
+            BeginLogin(login);
             ApplyProfile();
             WarmSearch();
             timer.Start();
@@ -105,6 +109,7 @@ namespace LingxiDesk
         internal void Show()
         {
             if (disposed) return;
+            loginMode=null;
             if (!Home.IsVisible) { Home.Refresh(); Home.Show(); }
             if (Home.WindowState == WindowState.Minimized) Home.WindowState = WindowState.Normal;
             Home.Activate();
@@ -156,6 +161,7 @@ namespace LingxiDesk
                         if (Active && !WidgetsOnly) { Restore(); Show(); }
                         LastMessage = "无法读取桌面，请刷新重试。";
                         Ready = false;
+                        if (loginMode!=null) { loginMode=null; Show(); }
                         Home.Refresh();
                         if (force) View.Notice(LastMessage + Environment.NewLine + error.Message);
                     }
@@ -198,6 +204,7 @@ namespace LingxiDesk
             if (LastMessage.StartsWith("无法读取桌面")) LastMessage = "";
             Save();
             Update();
+            if (loginMode!=null && retries==0) RestoreOnLogin();
         }
 
         internal List<DeskItem> In(Zone z)
@@ -378,7 +385,7 @@ namespace LingxiDesk
             {
                 WidgetSettings(menu,z,Window.GetWindow(target));
                 if (z.Kind=="note")
-                    View.Menu(menu,"把便签转为待办",delegate { ShareText(target,z.Text,true); }).IsEnabled=!String.IsNullOrWhiteSpace(z.Text);
+                    View.Menu(menu,"把便签转为待办",delegate { ShareText(target,Page(z).Body,true); }).IsEnabled=!String.IsNullOrWhiteSpace(Page(z).Body);
                 if (menu.Items.Count>0 && !(menu.Items[menu.Items.Count-1] is Separator)) menu.Items.Add(new Separator());
             }
             View.Menu(menu, "重命名", delegate { EditZone(z); });

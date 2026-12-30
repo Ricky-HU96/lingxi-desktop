@@ -9,7 +9,7 @@ namespace LingxiDesk
     {
         void Preferences(int page)
         {
-            var window=DeskController.ServiceWindow(this,"灵犀桌面 · 设置",810,590);
+            var window=DeskController.ServiceWindow(this,"灵犀桌面管家 · 设置",810,590);
             window.MinWidth=Math.Min(610,window.Width);
             window.Content=SettingsContent(window,page);
             window.ShowDialog();
@@ -85,7 +85,7 @@ namespace LingxiDesk
             var button=View.Button(label+"   ▾",null,delegate { });
             button.Click+=delegate {
                 var menu=build();
-                menu.Closed+=delegate { button.Dispatcher.BeginInvoke(refresh,System.Windows.Threading.DispatcherPriority.Background); };
+                menu.AddHandler(MenuItem.ClickEvent,new RoutedEventHandler(delegate { button.Dispatcher.BeginInvoke(refresh,System.Windows.Threading.DispatcherPriority.Background); }),true);
                 View.Popup(button,menu);
             };
             return button;
@@ -93,12 +93,12 @@ namespace LingxiDesk
 
         internal FrameworkElement SettingsContent(Window window,int initial)
         {
-            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索","性能与资源","界面与动效" };
-            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721","\uE9D9","\uE790" };
+            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索","性能与资源","界面与动效","开机启动" };
+            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721","\uE9D9","\uE790","\uE7E8" };
             string[] subtitles={ "统一设置分区。单独调整请打开分区的「…」→「外观」。",
                 "统一设置组件。单独调整请打开组件的「…」→「外观」。",
                 "分区和组件共用。位置已锁定的项目不会参与重新排列。",
-                "所有快搜组件共用此设置，灵犀搜索不受影响。","按设备内存和搜索频率分配缓存。","仅调整管理窗口，桌面卡片使用各自的主题。" };
+                "所有快搜组件共用此设置，灵犀搜索不受影响。","按设备内存和搜索频率分配缓存。","仅调整管理窗口，桌面卡片使用各自的主题。","仅对当前用户生效，登录系统后按所选方式启动。" };
             var root=new DockPanel { Background=Fluent.Paper };
             WidgetPalette.Shell(root);
             GlassScroll.Apply(root,RuntimeOptions.Dark,false,false);
@@ -232,6 +232,22 @@ namespace LingxiDesk
                 }
                 Setting(page,"当前索引",c.IndexSummary+"。缓存上限仅指常用文件名数据，不包括目录、界面等内存。");
             }
+            else if (index==6)
+            {
+                int mode=c.TestFolder==null ? SignIn.Current() : 0;
+                string[] descriptions={"登录后不自动运行。","恢复上次保存的分区、图标位置和组件，临时隐藏原桌面图标。退出时还原。","保留系统图标，仅显示已添加的组件。","登录后打开面板，由你手动启用分区。"};
+                for(int i=0;i<SignIn.Modes.Length;i++)
+                {
+                    int next=i;
+                    var button=View.Button(mode==i ? "已选择" : "选择",null,delegate {
+                        if (c.TestFolder!=null) return;
+                        try { SignIn.Set(next); refresh(); }
+                        catch(Exception ex) { View.Notice("无法更改开机启动。"+ex.Message); }
+                    },mode==i);
+                    Setting(page,SignIn.Labels[i],descriptions[i],button);
+                }
+                Setting(page,"登录后没有启动？","请在系统设置的「应用 → 启动」中确认允许灵犀桌面管家启动。");
+            }
             else if (index==5)
             {
                 string[] modes={"跟随系统","浅色","深色"};
@@ -266,7 +282,7 @@ namespace LingxiDesk
 
         void Help()
         {
-            var window=DeskController.ServiceWindow(this,"灵犀桌面 · 使用帮助",610,602);
+            var window=DeskController.ServiceWindow(this,"灵犀桌面管家 · 使用帮助",610,602);
             window.Content=HelpContent(window);
             window.ShowDialog();
         }
@@ -282,6 +298,10 @@ namespace LingxiDesk
             root.Children.Add(new ScrollViewer { Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
             page.Children.Add(View.Text("使用帮助",21,View.Ink,true));
             Setting(page,"整理图标","在「桌面分区」点「一键分类」或「新建分区」，检查预览后点「启用桌面整理」。移出分区的图标会回到「未分类」，空时自动隐藏。");
+            Setting(page,"登录后恢复桌面","打开「设置 → 开机启动」，选择「恢复我的桌面」。只用组件也可以单独启动。");
+            Setting(page,"便签本","点＋添加多条，点左上角查看和搜索。点标题设置格式与分类，点正文上方的「…」收藏或置顶。");
+            Setting(page,"待办和月历","输入「明天 9:00 开会」后回车，或点日历图标设置时间、提醒、重复和子任务。拖到月历可改期，点年月切换视图。程序运行时发送提醒，托盘右键可回看。");
+            Setting(page,"灵犀聊天","按回车发送，按 Alt + 回车换行。中文输入法选字时不会发送。");
             Setting(page,"只想用组件","到「组件中心」点卡片添加，再选「仅显示组件」保留系统图标。只有「灵犀服务」一组必须连接灵犀。");
             Setting(page,"操作桌面卡片","单击普通卡片标题收放，拖动标题移动。叠放后在标题栏滚动可切换，点序号可选卡，在正文滚动可浏览内容。");
             Setting(page,"全盘快搜","在「设置 → 极速搜索」选择引擎。输入文件名或 *.pdf 查本机，右键定位。「灵犀搜索」连接后按回车查资料。点箭头收放，折叠后仍能输入。拖放大镜可移动。");

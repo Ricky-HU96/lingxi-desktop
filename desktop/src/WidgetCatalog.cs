@@ -18,8 +18,8 @@ namespace LingxiDesk
             new WidgetCatalog("weather","天气","\uE706","选城市看三日预报",0,300),
             new WidgetCatalog("clock","时钟","\uE823","切换 12 / 24 小时制",4,206),
             new WidgetCatalog("calendar","月历","\uE787","农历、日程与系统日历",1,476),
-            new WidgetCatalog("note","便签","\uE70B","字号可调，自动保存",3,256),
-            new WidgetCatalog("todo","待办清单","\uE9D5","编辑并勾选任务",2,286)
+            new WidgetCatalog("note","便签","\uE70B","多条便签、分类和收藏",3,256),
+            new WidgetCatalog("todo","待办清单","\uE9D5","时间提醒与月历联动",2,286)
         };
         internal static readonly WidgetCatalog[] Tools = {
             new WidgetCatalog("search","全盘快搜","\uE721","极速搜索与灵犀搜索",0,342),
@@ -138,6 +138,7 @@ namespace LingxiDesk
                 if (z.StackId!=null) z.Placed=false;
                 z.Archived=true;
             });
+            if (z.Organizer) Publish(null);
             Home.Status("已移除「"+z.Title+"」，可在组件中心的「已移除」中恢复。");
         }
         internal void RestoreWidget(Zone z)
@@ -149,6 +150,7 @@ namespace LingxiDesk
                 while (Model.NameTaken(z.Title,z)) z.Title=name+" "+(++n);
                 z.Archived=false; z.Fold=false;
             });
+            if (z.Organizer) Publish(null);
         }
 
         internal void PurgeWidget(Zone z)
@@ -158,9 +160,15 @@ namespace LingxiDesk
             clean.ForgetWidget(z.Key);
             try { storage.Save(clean,true); }
             catch (Exception ex) { Home.Status("删除失败，已保留组件。"+ex.Message); return; }
+            if (z.Organizer)
+            {
+                try { storage.ForgetBook(z.Key); }
+                catch (Exception ex) { Home.Status("未能清除个人事务数据。"+ex.Message); return; }
+            }
             Model.ForgetWidget(z.Key);
             foreach (var state in history) state.ForgetWidget(z.Key);
             Update();
+            if (z.Organizer) Publish(null);
             Home.Status("已彻底删除「"+z.Title+"」。");
         }
     }

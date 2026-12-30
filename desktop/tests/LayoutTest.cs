@@ -36,6 +36,13 @@ namespace LingxiDesk
             {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 Program.LoadIcon();
+                if (args.Length>1 && args[1]=="--planner")
+                {
+                    string tmp=Path.Combine(args[0],"隔离测试",Guid.NewGuid().ToString("N"));
+                    string dir=Directory.CreateDirectory(Path.Combine(tmp,"桌面")).FullName;
+                    File.WriteAllText(Path.Combine(dir,"文件.txt"),"临时");
+                    Patch71.Run(args[0],tmp,dir); app.Shutdown(); return 0;
+                }
                 if (args.Length>1 && args[1]=="--menus") { Patch70.Menus(args[0]); app.Shutdown(); return 0; }
                 if (args.Length>1 && args[1]=="--focus-search") { Patch66.FocusSearch(args[0]); app.Shutdown(); return 0; }
                 if (args.Length>1 && args[1]=="--exit-preview") return Patch66.ExitPreview(args[0],app);
@@ -141,6 +148,7 @@ namespace LingxiDesk
                 Patch66.Run(args[0],path,source);
                 Patch68.Run(path);
                 Patch70.Run(args[0],path,source);
+                Patch71.Run(args[0],path,source);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;

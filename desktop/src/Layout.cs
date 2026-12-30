@@ -12,10 +12,21 @@ namespace LingxiDesk
     {
         public string Text;
         public bool Done;
+        public string Id=Guid.NewGuid().ToString("N"),Details="",NoteId="",Repeat="",Steps="",Previous="";
+        public long Due,Start,Alarm;
+        public int Priority,Lead=-1;
+        public bool Timed,Event,Notified;
+        internal DateTime When { get { return Due==0 ? DateTime.MaxValue : new DateTime(Due); } }
+        internal bool Late(DateTime now) { return !Done && Due>0 && (Timed ? When<now : When.Date<now.Date); }
+        internal void Schedule()
+        {
+            Notified=false;
+            Alarm=Done || Due==0 || Lead<0 ? 0 : (Event && Start>0 ? new DateTime(Start) : Timed ? When : When.Date.AddHours(9)).AddMinutes(-Lead).Ticks;
+        }
         internal DeskTask Copy() { return (DeskTask)MemberwiseClone(); }
     }
 
-    public sealed class Zone
+    public sealed partial class Zone
     {
         public string Key, Title, Type, Monitor;
         public int Tint;
@@ -33,6 +44,7 @@ namespace LingxiDesk
         public List<ParcelItem> Parcels = new List<ParcelItem>();
         internal int ContentRevision;
         public bool Clock12, ClockSeconds, NoSecondHand, HideDone;
+        public string CalendarMode="月";
         public bool FollowAgenda, PublicAgenda;
         public int NoteSize = 14;
         public WeatherCity City;
@@ -47,6 +59,7 @@ namespace LingxiDesk
         public Zone Copy()
         {
             var zone = (Zone)MemberwiseClone();
+            zone.CopyBook(this);
             zone.Tasks = Tasks.Select(t => t.Copy()).ToList();
             zone.Parcels = Parcels.Select(p => p.Copy()).ToList();
             return zone;
@@ -108,6 +121,7 @@ namespace LingxiDesk
                 if (previous != null)
                 {
                     previous.Text = w.Text;
+                    previous.CopyBook(w);
                     previous.Tasks = w.Tasks.Select(t => t.Copy()).ToList();
                     previous.Parcels = w.Parcels.Select(p => p.Copy()).ToList();
                     // 城市与预报对象只整体替换。撤销其他布局变更时保留同一城市的新预报。
@@ -117,7 +131,7 @@ namespace LingxiDesk
                         previous.Forecast = w.Forecast;
                     }
                 }
-                else if (w.Tasks.Count > 0 || w.Parcels.Count > 0 || !String.IsNullOrEmpty(w.Text))
+                else if (w.Notes.Count>0 || w.Trash.Count>0 || w.Tasks.Count > 0 || w.Parcels.Count > 0 || !String.IsNullOrEmpty(w.Text))
                 {
                     var copy = w.Copy(); copy.Archived = true; Widgets.Add(copy);
                 }
@@ -305,7 +319,9 @@ namespace LingxiDesk
                         }
                         result.Validate();
                         // 首次升级另存旧版原始布局，轮换备份不会覆盖此文件。
-                        if (result.FormatVersion == 12 && !File.Exists(file + ".v065"))
+                        if (result.FormatVersion==13 && !result.Widgets.Any(w=>w.LocalBook) && !File.Exists(file+".v070"))
+                            File.Copy(path,file+".v070",false);
+                        else if (result.FormatVersion == 12 && !File.Exists(file + ".v065"))
                             File.Copy(path,file + ".v065",false);
                         else if (result.FormatVersion == 11 && !File.Exists(file + ".v064"))
                             File.Copy(path,file + ".v064",false);
@@ -330,6 +346,7 @@ namespace LingxiDesk
                             string original = file + (File.ReadAllText(path).Contains("<Widgets") ? ".v020" : ".v010");
                             if (!File.Exists(original)) File.Copy(path, original, false);
                         }
+                        PlannerStore.Read(file,result);
                         if (path != file) warning = "上次布局损坏，已读取备份。";
                         return result;
                     }
@@ -344,6 +361,8 @@ namespace LingxiDesk
             return new Layout();
         }
 
+        internal void ForgetBook(string key) { PlannerStore.Forget(file,key); }
+
         internal void Save(Layout model,bool purge=false)
         {
             model.Validate();
@@ -356,7 +375,7 @@ namespace LingxiDesk
                     // 将回车转为字符引用，避免读取时多行便签的换行符被自动改写。
                     using (var writer = XmlWriter.Create(s, new XmlWriterSettings {
                         Encoding = new UTF8Encoding(false), Indent = true, NewLineHandling = NewLineHandling.Entitize }))
-                        Format.Serialize(writer, model);
+                        Format.Serialize(writer, PlannerStore.Prepare(file,model));
                     s.Flush(true);
                 }
                 // 彻底删除后，自动恢复用的副本同样不能带回此组件。版本升级快照单独保留。

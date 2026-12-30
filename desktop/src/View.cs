@@ -79,7 +79,10 @@ namespace LingxiDesk
             System.Windows.Automation.AutomationProperties.SetName(b, label ?? "");
             b.MouseEnter += delegate { Fluent.Hover(b,true); };
             b.MouseLeave += delegate { Fluent.Hover(b,false); };
-            b.Click += delegate { action(); };
+            b.Click += delegate(object sender,RoutedEventArgs e) {
+                if (Dismissed(b)) { e.Handled=true; return; }
+                action();
+            };
             return b;
         }
 
@@ -102,8 +105,34 @@ namespace LingxiDesk
             return m;
         }
 
+        // 点回原按钮会先关闭菜单，再将同一次按下交给按钮。只拦截这次手势。
+        static WeakReference closingAnchor;
+        internal static void MarkDismissal(FrameworkElement element,Point point,bool pressed)
+        {
+            if (!pressed || !new Rect(element.RenderSize).Contains(point)) return;
+            if (closingAnchor!=null && closingAnchor.Target==element) return;
+            var mark=closingAnchor=new WeakReference(element);
+            var timer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(30) };
+            timer.Tick+=delegate {
+                if (Mouse.LeftButton==MouseButtonState.Pressed && closingAnchor==mark) return;
+                timer.Stop();
+                if (closingAnchor==mark) closingAnchor=null;
+            };
+            timer.Start();
+        }
+        static bool Dismissed(FrameworkElement element)
+        {
+            if (closingAnchor==null || closingAnchor.Target!=element) return false;
+            closingAnchor=null; return true;
+        }
         internal static void Popup(FrameworkElement element, ContextMenu menu)
         {
+            if (Dismissed(element)) return;
+            Action remember=delegate {
+                if (element.IsVisible) MarkDismissal(element,Mouse.GetPosition(element),Mouse.LeftButton==MouseButtonState.Pressed);
+            };
+            Mouse.AddPreviewMouseDownOutsideCapturedElementHandler(menu,delegate { remember(); });
+            menu.Closed+=delegate { remember(); };
             menu.PlacementTarget = element;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             menu.IsOpen = true;
@@ -180,7 +209,7 @@ namespace LingxiDesk
 
         internal static void Notice(string text)
         {
-            MessageBox.Show(text, "灵犀桌面整理", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(text, "灵犀桌面管家", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

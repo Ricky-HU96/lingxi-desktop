@@ -58,8 +58,20 @@ namespace LingxiDesk
             Home.UpdatePicks();
         }
 
+        internal void ClearOutsideTile(DependencyObject node)
+        {
+            while (node!=null)
+            {
+                var icon=node as Button;
+                if (icon!=null && icon.Tag is DeskItem) return;
+                node=node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+            }
+            ClearPicks();
+        }
         internal void ClearPicks()
         {
+            var focused=Keyboard.FocusedElement as Button;
+            if (focused!=null && focused.Tag is DeskItem) Keyboard.ClearFocus();
             Picking = false;
             anchor = null;
             Selected.Clear();

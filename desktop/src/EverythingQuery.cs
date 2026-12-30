@@ -96,7 +96,7 @@ namespace LingxiDesk
             {
                 using (var proc=Process.GetProcessById((int)pid))
                     if (!proc.ProcessName.StartsWith("Everything",StringComparison.OrdinalIgnoreCase)) return null;
-                using (var receiver=new HwndSource(new HwndSourceParameters("灵犀桌面本机查找")
+                using (var receiver=new HwndSource(new HwndSourceParameters("灵犀桌面管家本机查找")
                     { ParentWindow=new IntPtr(-3),WindowStyle=0,Width=0,Height=0 }))
                 {
                     var ready=new TaskCompletionSource<NamePage>(TaskCreationOptions.RunContinuationsAsynchronously);
