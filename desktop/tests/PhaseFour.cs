@@ -35,25 +35,32 @@ namespace LingxiDesk
             root.Measure(new Size(w,h)); root.Arrange(new Rect(0,0,w,h)); root.UpdateLayout();
         }
 
-        static void CheckDesktopSearch(DeskController c,string output)
+        static void CheckSearchScopes(DeskController c,string output)
         {
             var first=new SearchCard(c).Content;
             var second=new SearchCard(c).Content;
             Place(first,330,230); Place(second,330,230);
             var entry=Find<TextBox>(first).Single();
-            Fire(first,"桌面");
-            entry.Text="TXT"; Place(first,330,230);
+            Check(!Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="桌面"),"仍有单独的桌面搜索入口");
+            Patch66.Pump(async delegate {
+                entry.Text="TXT";
+                for (int i=0;i<35;i++)
+                {
+                    await System.Threading.Tasks.Task.Delay(100);
+                    Place(first,330,230);
+                    if (Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="会议记录.txt")) break;
+                }
+            });
             Check(Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="会议记录.txt") &&
                 Find<TextBox>(second).Single().Text.Length==0 && !c.Lingxi.Connected,"离线查找或卡片隔离");
             Fire(first,"灵犀资料");
             Check(entry.Text=="" && !entry.CanUndo && Find<Button>(first).Any(b=>AutomationProperties.GetName(b)=="连接灵犀"),
                 "未连接时引导或清空输入失败");
             entry.SelectedText="临时资料检索词";
-            Fire(first,"桌面");
+            Fire(first,"全电脑");
             Check(entry.Text=="" && !entry.CanUndo,"切换范围后仍能恢复旧资料检索词");
             entry.Text="资料";
-            LayoutTest.Render(first,330,230,Path.Combine(output,"桌面快搜测试.png"));
-            Check(SearchCard.Find(c.Items.Values,"不会匹配的测试名字").Count==0,"空结果");
+            LayoutTest.Render(first,330,230,Path.Combine(output,"全盘快搜测试.png"));
         }
 
         static void Capture(DeskController c,string output)
@@ -65,7 +72,6 @@ namespace LingxiDesk
             {
                 Place(paper,1040,1020);
                 var search=Find<TextBox>(paper).First(b=>AutomationProperties.GetName(b)=="搜索关键词");
-                Fire(paper,"桌面");
                 search.Text="记";
                 c.Home.UpdateConnection();
                 Place(paper,1040,1020);
@@ -99,7 +105,7 @@ namespace LingxiDesk
                     Fire(gallery,"添加"+def.Name);
                 }
                 Check(desk.Model.Widgets.Count==5 && !desk.Lingxi.Connected,"添加工具意外连接灵犀");
-                CheckDesktopSearch(desk,output);
+                CheckSearchScopes(desk,output);
                 Capture(desk,output);
                 desk.ShowWidgetsOnly();
                 Check(desk.Windows.Count==4 && !desk.Lingxi.Connected && desk.Windows.Values.All(w=>!w.IsVisible),"工具窗口异常");

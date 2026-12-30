@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,12 +12,7 @@ using Json = System.Collections.Generic.Dictionary<string,object>;
 
 namespace LingxiDesk
 {
-    internal sealed partial class DeskController
-    {
-        internal event Action ItemsChanged;
-    }
-
-    // 桌面按键即时匹配。资料检索只在明确切换范围并提交时发送本次关键词。
+    // 全电脑搜索按名称实时匹配。资料检索只在明确切换范围并提交时发送本次关键词。
     internal sealed class SearchCard
     {
         readonly DeskController desk;
@@ -27,9 +21,9 @@ namespace LingxiDesk
             VerticalContentAlignment=VerticalAlignment.Center,BorderBrush=View.Brush("#ABBDCF") };
         readonly TextBlock status=View.Text("",12,View.Muted);
         readonly StackPanel results=new StackPanel();
-        readonly Button local,library,go,computer;
+        readonly Button library,go,computer;
         readonly Popup flyout;
-        bool whole=true;
+        Window searchHost;
         int generation;
         readonly ScrollViewer list;
         bool online;
@@ -45,13 +39,15 @@ namespace LingxiDesk
             var search=new SearchCard(desk,true);
             var line=new Grid { Tag=search };
             line.Children.Add(search.input);
+            // 标题栏只处理编辑区之外的拖动，避免未被编辑器消费的点击冒泡到标题。
+            line.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e) { e.Handled=true; };
             var prompt=View.Text("搜索这台电脑",13,View.Muted);
             prompt.IsHitTestVisible=false;
             prompt.Margin=new Thickness(9,0,4,0);
             line.Children.Add(prompt);
             Action label=delegate {
                 prompt.Visibility=search.input.Text.Length==0 && !search.input.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
-                prompt.Text=search.whole ? "搜索这台电脑" : search.online ? "搜索灵犀资料" : "搜索桌面";
+                prompt.Text=search.online ? "搜索灵犀资料" : "搜索这台电脑";
             };
             search.input.TextChanged+=delegate { label(); };
             search.input.IsKeyboardFocusedChanged+=delegate { label(); };
@@ -62,10 +58,9 @@ namespace LingxiDesk
         {
             desk=c;
             var tabs=View.Row();
-            computer=View.Button("全电脑",null,delegate { Scope(false,true); },false,true);
-            local=View.Button("桌面",null,delegate { Scope(false,false); },false,true);
-            library=View.Button("灵犀资料",null,delegate { Scope(true,false); },false,true);
-            foreach (var b in new [] { computer,local,library })
+            computer=View.Button("全电脑",null,delegate { Scope(false); },false,true);
+            library=View.Button("灵犀资料",null,delegate { Scope(true); },false,true);
+            foreach (var b in new [] { computer,library })
             {
                 b.MinHeight=27; b.Margin=new Thickness(0); b.Padding=new Thickness(8,3,8,3);
                 tabs.Children.Add(b);
@@ -96,9 +91,21 @@ namespace LingxiDesk
                 WidgetPalette.LightPopup(panel);
                 GlassScroll.Apply(panel,false,false,false);
                 flyout=new Popup { PlacementTarget=input,Placement=PlacementMode.Bottom,AllowsTransparency=true,
-                    VerticalOffset=6,Child=panel,StaysOpen=false };
-                input.GotKeyboardFocus+=delegate { ShowResults(); };
-                input.PreviewMouseLeftButtonDown+=delegate { ShowResults(); };
+                    VerticalOffset=6,Child=panel,StaysOpen=true,Focusable=false };
+                // 自动关闭的浮层会在首次按下时捕获鼠标，导致输入框得不到焦点。
+                // 等输入框获得焦点后再打开，移出与关闭由所属窗口处理。
+                input.Loaded+=AttachHost;
+                input.Unloaded+=DetachHost;
+                input.PreviewMouseLeftButtonDown+=delegate {
+                    // 显式把焦点交给编辑器，仍让文本框处理光标定位和选区。
+                    if (!input.IsKeyboardFocused) input.Focus();
+                };
+                input.GotKeyboardFocus+=delegate {
+                    input.Dispatcher.BeginInvoke(new Action(ShowResults),System.Windows.Threading.DispatcherPriority.Input);
+                };
+                input.PreviewMouseLeftButtonUp+=delegate { ShowResults(); };
+                input.LostKeyboardFocus+=CheckFocus;
+                root.LostKeyboardFocus+=CheckFocus;
                 input.IsVisibleChanged+=delegate { if (!input.IsVisible) HideResults(); };
                 root.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
                     if (e.Key==Key.Escape) { input.Focus(); HideResults(); e.Handled=true; }
@@ -109,21 +116,52 @@ namespace LingxiDesk
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled };
             root.Children.Add(list);
             FrameworkElement owner=compact ? (FrameworkElement)input : root;
-            owner.Loaded+=delegate { c.Lingxi.Changed+=SessionChanged; c.ItemsChanged+=LocalChanged; Reset(); };
-            owner.Unloaded+=delegate { c.Lingxi.Changed-=SessionChanged; c.ItemsChanged-=LocalChanged; Cancel(); HideResults(); };
-            WidgetPalette.Choose(computer,true); WidgetPalette.Choose(local,false); WidgetPalette.Choose(library,false);
+            owner.Loaded+=delegate { c.Lingxi.Changed+=SessionChanged; Reset(); };
+            owner.Unloaded+=delegate { c.Lingxi.Changed-=SessionChanged; Cancel(); HideResults(); };
+            WidgetPalette.Choose(computer,true); WidgetPalette.Choose(library,false);
             Reset();
         }
 
+        void AttachHost(object sender,RoutedEventArgs e)
+        {
+            var host=Window.GetWindow(input);
+            if (host==null || host==searchHost) return;
+            DetachHost(sender,e);
+            searchHost=host;
+            host.Deactivated+=ClosePopup;
+            host.LocationChanged+=ClosePopup;
+            host.PreviewMouseDown+=OutsideClick;
+        }
+        void DetachHost(object sender,RoutedEventArgs e)
+        {
+            if (searchHost==null) return;
+            searchHost.Deactivated-=ClosePopup;
+            searchHost.LocationChanged-=ClosePopup;
+            searchHost.PreviewMouseDown-=OutsideClick;
+            searchHost=null;
+            HideResults();
+        }
+        void OutsideClick(object sender,MouseButtonEventArgs e)
+        {
+            if (!input.IsMouseOver && !root.IsMouseOver) HideResults();
+        }
+        void ClosePopup(object sender,EventArgs e) { HideResults(); }
+        void CheckFocus(object sender,KeyboardFocusChangedEventArgs e)
+        {
+            // 在搜索框、范围按钮和结果列表之间移动焦点时维持浮层。
+            if (!flyout.IsOpen) return;
+            input.Dispatcher.BeginInvoke(new Action(delegate {
+                if (!input.IsKeyboardFocusWithin && !root.IsKeyboardFocusWithin && !root.IsMouseOver) HideResults();
+            }));
+        }
         void ShowResults()
         {
-            if (flyout!=null && input.IsVisible && (input.IsKeyboardFocused || input.IsMouseOver))
+            if (flyout!=null && input.IsVisible && input.IsKeyboardFocused)
                 flyout.IsOpen=true;
         }
         void HideResults() { if (flyout!=null) flyout.IsOpen=false; }
 
         internal FrameworkElement Content { get { return root; } }
-        void LocalChanged() { if (!online && !whole) Reset(); }
         void SessionChanged()
         {
             if (online) { Cancel(); ClearHistory(); Reset(); }
@@ -142,12 +180,11 @@ namespace LingxiDesk
             pending=null;
             if (request!=null) request.Cancel();
         }
-        void Scope(bool remote,bool all)
+        void Scope(bool remote)
         {
-            if (online!=remote || whole!=all) { Cancel(); online=remote; whole=all; ClearHistory(); }
+            if (online!=remote) { Cancel(); online=remote; ClearHistory(); }
             else if (pending!=null) { input.Focus(); return; }
-            WidgetPalette.Choose(computer,whole);
-            WidgetPalette.Choose(local,!online && !whole);
+            WidgetPalette.Choose(computer,!online);
             WidgetPalette.Choose(library,online);
             Reset();
             input.Focus();
@@ -168,25 +205,8 @@ namespace LingxiDesk
                 else status.Text="按回车查询资料，点击结果预览正文。";
                 return;
             }
-            if (whole)
-            {
-                if (q.Length==0) { status.Text="搜文件名、文件夹或路径，支持 *.pdf。"; return; }
-                Lookup(q,0,true);
-                return;
-            }
-            if (q.Length==0) { status.Text="按名称查找桌面项目，点击结果打开。"; return; }
-            var found=Find(desk.Items.Values,q);
-            status.Text=found.Count==0 ? "没有匹配的桌面项目。" :
-                "找到 "+found.Count+" 项"+(found.Count>40 ? "，显示前 40 项" : "");
-            foreach (var hit in found.Take(40))
-            {
-                var item=hit;
-                var zone=desk.Model.Find(desk.Model.For(item.Id));
-                Result(item.Name,zone==null ? item.Category : zone.Title,item.Icon,delegate {
-                    DeskItem present;
-                    if (desk.Items.TryGetValue(item.Id,out present)) desk.RunItem(present,DeskItems.Open);
-                });
-            }
+            if (q.Length==0) { status.Text="搜文件名、文件夹或路径，支持 *.pdf。"; return; }
+            Lookup(q,0,true);
         }
 
         void Lookup(string q,int offset,bool delay)
@@ -195,7 +215,7 @@ namespace LingxiDesk
             int ticket=generation;
             // 输入来自离屏预览时，也要在界面调度器内创建异步查询。
             input.Dispatcher.BeginInvoke(new Action(delegate {
-                if (ticket==generation && whole && !desk.Closed && input.Text.Trim()==q) LookupPage(q,offset,delay);
+                if (ticket==generation && !online && !desk.Closed && input.Text.Trim()==q) LookupPage(q,offset,delay);
             }));
         }
 
@@ -229,7 +249,7 @@ namespace LingxiDesk
                         {
                             var item=hit;
                             Action open=delegate { HideResults(); desk.RunItem(item,DeskItems.Open); };
-                            var b=Result(item.Name,item.Path,null,open,item.IsDirectory);
+                            var b=Result(item.Name,item.Path,open,item.IsDirectory);
                             b.ToolTip=item.Path;
                             var menu=new ContextMenu();
                             View.Menu(menu,"打开",open);
@@ -257,23 +277,14 @@ namespace LingxiDesk
             }
         }
 
-        internal static List<DeskItem> Find(IEnumerable<DeskItem> items,string text)
-        {
-            return items.Where(x=>x.Name.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0)
-                .OrderBy(x=>String.Equals(x.Name,text,StringComparison.OrdinalIgnoreCase) ? 0 :
-                    x.Name.StartsWith(text,StringComparison.OrdinalIgnoreCase) ? 1 : 2)
-                .ThenBy(x=>x.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
-        }
-        Button Result(string name,string detail,ImageSource icon,Action open,bool folder=false)
+        Button Result(string name,string detail,Action open,bool folder=false)
         {
             var button=View.Button(name,null,open,false,true);
             button.Margin=new Thickness(0,0,0,2);
             button.Padding=new Thickness(4,3,4,3);
             button.ToolTip=name;
             var row=new DockPanel();
-            if (icon!=null)
-                View.Docked(row,new Image { Width=25,Height=25,Source=icon,Margin=new Thickness(0,0,9,0) });
-            else View.Docked(row,View.Symbol(folder ? "\uE8B7" : "\uE8A5",19,View.Blue)).Margin=new Thickness(3,0,10,0);
+            View.Docked(row,View.Symbol(folder ? "\uE8B7" : "\uE8A5",19,View.Blue)).Margin=new Thickness(3,0,10,0);
             var data=new StackPanel();
             data.Children.Add(View.Text(name,13,View.Ink,true));
             data.Children.Add(View.Text(detail,11,View.Muted));
@@ -286,13 +297,13 @@ namespace LingxiDesk
         async void Submit()
         {
             ShowResults();
-            if (pending!=null && !whole) { Cancel(); Reset(); return; }
+            if (pending!=null && online) { Cancel(); Reset(); return; }
             string q=input.Text.Trim();
             if (q.Length==0) return;
             if (!online)
             {
                 if (results.Children.Count!=0 && results.Children[0] is Button) ((Button)results.Children[0]).Focus();
-                else if (whole) Lookup(q,0,false);
+                else Lookup(q,0,false);
                 return;
             }
             if (!desk.Lingxi.Connected) { desk.ConnectLingxi(Window.GetWindow(root)); return; }
@@ -321,7 +332,7 @@ namespace LingxiDesk
                         int id=number;
                         string name=LingxiClient.Field(row,"name");
                         string text=LingxiClient.Field(row,"snippet").Replace("\r"," ").Replace("\n"," ");
-                        Result(name,text.Length==0 ? "查看正文" : text,null,delegate {
+                        Result(name,text.Length==0 ? "查看正文" : text,delegate {
                             desk.PreviewLingxi(Window.GetWindow(root),id,name);
                         });
                     }

@@ -5,6 +5,9 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Runtime.InteropServices;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Threading.Tasks;
 
@@ -33,7 +36,7 @@ namespace LingxiDesk
             throw new InvalidOperationException("未拒绝异常更新包");
         }
 
-        static void Pump(Func<Task> test)
+        internal static void Pump(Func<Task> test)
         {
             var frame=new DispatcherFrame();
             Exception error=null;
@@ -44,6 +47,104 @@ namespace LingxiDesk
             }));
             Dispatcher.PushFrame(frame);
             if (error!=null) throw error;
+        }
+
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+        static extern bool PostMessage(IntPtr hwnd,int message,IntPtr key,IntPtr data);
+
+        // 仅向隔离的桌面卡片窗口投递输入消息，不移动用户鼠标，不给其他窗口发送按键。
+        internal static void FocusSearch(string output)
+        {
+            string folder=Path.Combine(output,"隔离测试",Guid.NewGuid().ToString("N"));
+            string mock=Path.Combine(folder,"模拟桌面");
+            Directory.CreateDirectory(mock);
+            File.WriteAllText(Path.Combine(mock,"abc中文.txt"),"");
+            using (var c=new DeskController(Path.Combine(folder,"布局"),mock))
+            {
+                c.Accept(DeskItems.Read(mock),true);
+                var z=c.Model.AddWidget("search");
+                z.Fold=true;
+                c.ShowWidgetsOnly();
+                var window=c.Windows[z.Key];
+                window.Opacity=.01;
+                window.Left=SystemParameters.WorkArea.Left+26;
+                window.Top=SystemParameters.WorkArea.Top+30;
+                window.Topmost=true;
+                window.Show();
+                window.Activate();
+                Pump(async delegate {
+                    await Task.Delay(150);
+                    var handle=new WindowInteropHelper(window).Handle;
+                    var input=First<TextBox>(window);
+                    Check(input!=null && !input.IsKeyboardFocused,"首次点击前输入框状态异常");
+                    // 系统对未命中窗口的鼠标消息会直接丢弃，将透明测试卡片对准指针。
+                    var center=input.TranslatePoint(new Point(18,15),window);
+                    for (int i=0;i<5;i++)
+                    {
+                        var cursor=System.Windows.Forms.Cursor.Position;
+                        var dest=PresentationSource.FromVisual(window).CompositionTarget.TransformFromDevice.Transform(new Point(cursor.X,cursor.Y));
+                        window.Left=dest.X-center.X;
+                        window.Top=dest.Y-center.Y;
+                        await Task.Delay(95);
+                        if (System.Windows.Forms.Cursor.Position==cursor) break;
+                    }
+                    int down=0;
+                    input.PreviewMouseLeftButtonDown+=delegate { down++; };
+                    var point=input.TranslatePoint(new Point(18,15),window);
+                    point=PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice.Transform(point);
+                    var xy=new IntPtr((int)point.X | ((int)point.Y<<16));
+                    Action click=delegate {
+                        PostMessage(handle,0x200,IntPtr.Zero,xy);
+                        PostMessage(handle,0x201,new IntPtr(1),xy);
+                        PostMessage(handle,0x202,IntPtr.Zero,xy);
+                    };
+                    click();
+                    await Task.Delay(140);
+                    Console.WriteLine("输入框收到按下 "+down+" 次，焦点 "+input.IsKeyboardFocused+"，鼠标捕获 "+(Mouse.Captured==null ? "无" : Mouse.Captured.GetType().Name));
+                    Check(down>=1 && input.IsKeyboardFocused && z.Fold && Mouse.Captured==null,"折叠时单击未聚焦");
+                    foreach (char ch in "abc中文") PostMessage(handle,0x102,new IntPtr(ch),new IntPtr(1));
+                    await Task.Delay(380);
+                    Check(input.Text=="abc中文" && input.IsKeyboardFocused && z.Fold,"输入中焦点或文本丢失");
+                    var search=(SearchCard)((Grid)input.Parent).Tag;
+                    for (int i=0;i<30 && !Has(search.Content,"abc中文.txt");i++) await Task.Delay(100);
+                    Check(search.Content.IsVisible && Has(search.Content,"abc中文.txt"),"浮层没有搜索结果");
+                    var before=down;
+                    click();
+                    await Task.Delay(100);
+                    Check(input.IsKeyboardFocused && down>before && !input.IsMouseCaptured && Mouse.Captured==null,"再次点击被浮层捕获");
+                    var tabs=(StackPanel)((DockPanel)search.Content).Children[0];
+                    Check(tabs.Children.Count==2 && Has(tabs,"全电脑") && Has(tabs,"灵犀资料") && !Has(tabs,"桌面"),"折叠卡片搜索范围错误");
+                    var library=(Button)tabs.Children[1];
+                    library.Focus();
+                    library.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(80);
+                    Check(input.Text=="" && input.IsKeyboardFocused && search.Content.IsVisible && Has(search.Content,"连接灵犀"),"切换到灵犀资料后状态错误");
+                    var computer=(Button)tabs.Children[0];
+                    computer.Focus();
+                    computer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(80);
+                    Check(input.IsKeyboardFocused && search.Content.IsVisible,"切回全电脑后失焦");
+                    PostMessage(handle,0x102,new IntPtr('b'),new IntPtr(1));
+                    for (int i=0;i<30 && !Has(search.Content,"abc中文.txt");i++) await Task.Delay(100);
+                    Check(input.Text=="b" && Has(search.Content,"abc中文.txt"),"切换范围后不能输入");
+                    PostMessage(handle,0x100,new IntPtr(27),new IntPtr(1));
+                    PostMessage(handle,0x101,new IntPtr(27),new IntPtr(1));
+                    await Task.Delay(150);
+                    Check(input.Text=="" && !search.Content.IsVisible,"退出键未收起结果");
+                    click();
+                    await Task.Delay(100);
+                    Check(input.IsKeyboardFocused && search.Content.IsVisible,"收起结果后无法再次打开");
+                    var outside=new Window { Width=40,Height=40,ShowInTaskbar=false,Opacity=0,WindowStyle=WindowStyle.None };
+                    try
+                    {
+                        outside.Show(); outside.Activate();
+                        await Task.Delay(130);
+                        Check(!search.Content.IsVisible && z.Fold,"失去激活时未关闭结果");
+                    }
+                    finally { outside.Close(); }
+                    Console.WriteLine("通过：折叠快搜首次点击、连续中英文输入、再次定位、切换范围、退出键、重开与失焦收起。");
+                });
+            }
         }
 
         internal static void Names(string instance)
@@ -175,7 +276,7 @@ namespace LingxiDesk
                 "\"name\":\""+name+"\",\"size\":3,\"digest\":\"sha256:"+new string('a',64)+"\",\"browser_download_url\":\""+
                 DeskUpdate.Repository+"/releases/download/v"+v+"/"+name+"\"}]}";
             var test=DeskUpdate.Parse(json);
-            Check(test.Version>new Version("0.6.9") && DeskUpdate.Current.ToString()=="0.6.6","数字版本排序");
+            Check(test.Version>new Version("0.6.9") && DeskUpdate.Current.ToString()=="0.6.7","数字版本排序");
             Reject(()=>DeskUpdate.Parse(json.Replace("false","true")));
             Reject(()=>DeskUpdate.Parse(json.Replace("github.com","example.invalid")));
             Reject(()=>DeskUpdate.Parse(json.Replace("sha256:","")));
@@ -208,7 +309,7 @@ namespace LingxiDesk
                 var dialog=new Window();
                 var about=c.AboutContent(dialog,null);
                 Picture(about,output,"关于软件",514,426);
-                Check(Has(about,"检查更新"),"检查更新入口");
+                Check(Has(about,"检查更新") && Has(about,"许可协议 · MITNC-1.1"),"检查更新或许可协议入口");
                 test.Notes="示例说明，支持拖放组成抽屉。";
                 var prompt=c.AboutContent(dialog,test);
                 Picture(prompt,output,"新版提示示例",514,426);

@@ -8,7 +8,7 @@ $fw = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $fw 'csc.exe'
 $icon = Join-Path $build 'Desk.ico'
 $app = Join-Path $build 'LingxiDesk.exe'
-$package = Join-Path $out 'LingxiDesk-0.6.6-x64-Setup.exe'
+$package = Join-Path $out 'LingxiDesk-0.6.7-x64-Setup.exe'
 & $compiler /nologo /target:exe /platform:x64 /codepage:65001 /reference:System.Drawing.dll "/out:$build\MakeIcon.exe" "$PSScriptRoot\tools\MakeIcon.cs"
 if ($LASTEXITCODE) { throw '图标工具编译失败' }
 & "$build\MakeIcon.exe" $icon
@@ -46,7 +46,7 @@ if (!$SkipSetup) {
     if ($Tests -or $LiveWeather) {
         & $package --self-test | Out-String
         if ($LASTEXITCODE) { throw '安装器隔离测试失败' }
-        foreach ($ver in @('0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.5.1','0.6.0','0.6.1','0.6.2','0.6.3','0.6.4','0.6.5')) {
+        foreach ($ver in @('0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.5.1','0.6.0','0.6.1','0.6.2','0.6.3','0.6.4','0.6.5','0.6.6')) {
             $old = Join-Path $out "LingxiDesk-$ver-x64-Setup.exe"
             if (!(Test-Path -LiteralPath $old)) { Write-Warning "缺少 $ver 原包，未做该版升级验证"; continue }
             & $package --upgrade-test $old | Out-String

@@ -2,15 +2,17 @@
 
 把常用软件、文件夹和文档放进可以收起的分区，把待办、天气和日历留在手边。**分区只记录图标的位置与归属，原文件仍在原路径。** 如果只想用小组件，也可以保留 Windows 自带的桌面图标。
 
-**当前发布版 0.6.6**　·　64 位 Windows 10 / 11　·　.NET Framework 4.8　·　无需安装灵犀本体
+**当前发布版 0.6.7**　·　64 位 Windows 10 / 11　·　.NET Framework 4.8　·　无需安装灵犀本体
 
-[下载安装包](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.6/LingxiDesk-0.6.6-x64-Setup.exe) · [下载校验文件](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.6/LingxiDesk-0.6.6-x64-Setup.exe.sha256) · [历史版本](https://github.com/Ricky-HU96/lingxi-desktop/releases) · [详细操作手册](desktop/README.md)
+[下载安装包](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.7/LingxiDesk-0.6.7-x64-Setup.exe) · [下载校验文件](https://github.com/Ricky-HU96/lingxi-desktop/releases/download/v0.6.7/LingxiDesk-0.6.7-x64-Setup.exe.sha256) · [历史版本](https://github.com/Ricky-HU96/lingxi-desktop/releases) · [详细操作手册](desktop/README.md)
 
 ![液态玻璃主题下的便签和待办清单](docs/images/widgets.png)
 
 本版发布者为 **Ricky-HU96**　·　[MITNC-1.1 许可协议](LICENSE)
 
-新增检查更新和退出确认。分区拖放可组成抽屉，帮助与设置分开。新增全电脑文件名搜索、透明边框与可调磨砂。
+全盘快搜只保留「全电脑」和「灵犀资料」。修复折叠时点击输入框无法聚焦的问题，支持连续输入和修改关键词。
+
+已安装旧署名的 0.6.6 测试包或早期 0.6.7 测试包，请手动下载 0.6.7 安装包覆盖安装，无需卸载。旧更新器会核对原署名，同版本不会自动更新。
 
 ## 第一次使用
 
@@ -20,7 +22,7 @@
 4. **还原或退出**。启用期间，关闭主面板会让程序在托盘继续运行。点「还原系统桌面」返回原桌面，或在托盘点「还原桌面并退出」。下次启动仍先显示预览，分组、组件和摆放位置都会保留。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\LingxiDesk-0.6.6-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\LingxiDesk-0.6.7-x64-Setup.exe
 ```
 
 ## 整理图标

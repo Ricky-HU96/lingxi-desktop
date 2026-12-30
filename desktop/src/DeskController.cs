@@ -190,7 +190,6 @@ namespace LingxiDesk
             foreach (var item in list) Items[item.Id] = item;
             Selected.RemoveWhere(id => !Items.ContainsKey(id));
             Model.Sync(list, false);
-            if (ItemsChanged!=null) ItemsChanged();
             Ready = true;
             if (LastMessage.StartsWith("无法读取桌面")) LastMessage = "";
             Save();

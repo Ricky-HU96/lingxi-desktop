@@ -99,7 +99,19 @@ namespace LingxiDesk
             body.Children.Add(new Border { Background=View.Brush("#EFF5FC"),CornerRadius=new CornerRadius(10),
                 Margin=new Thickness(0,9,0,7),Padding=new Thickness(16,15,16,10),Child=panel });
             body.Children.Add(Hint("启动后及每 6 小时自动检查 GitHub 正式版。有新版会提示，确认更新后会保存布局、退出并重新打开软件。"));
-            body.Children.Add(DeploymentLink("查看项目主页","\uE8A7",DeskUpdate.Repository));
+            var links=View.Row();
+            links.Children.Add(DeploymentLink("查看项目主页","\uE8A7",DeskUpdate.Repository));
+            links.Children.Add(View.Button("许可协议 · MITNC-1.1",null,delegate {
+                using (var stream=typeof(DeskController).Assembly.GetManifestResourceStream("LICENSE"))
+                using (var reader=new StreamReader(stream))
+                {
+                    var text=new TextBox { Text=reader.ReadToEnd(), IsReadOnly=true, TextWrapping=TextWrapping.Wrap,
+                        VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Padding=new Thickness(16) };
+                    new Window { Owner=window, Title="许可协议 · MITNC-1.1", Width=660, Height=500,
+                        WindowStartupLocation=WindowStartupLocation.CenterOwner, Content=text }.ShowDialog();
+                }
+            },false,true));
+            body.Children.Add(links);
             Action describe=delegate {
                 state.Text=pending==null ? "软件更新" : "发现新版本 "+pending.Version;
                 notes.Text=pending==null ? "点击「检查更新」查看最新版本。有新版时会自动下载并校验，安装前会请你确认。" :
