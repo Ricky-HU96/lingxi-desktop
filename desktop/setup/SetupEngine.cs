@@ -17,7 +17,7 @@ namespace LingxiDesk.Setup
     {
         internal const string Title = "灵犀桌面管家";
         private const string OldTitle = "灵犀桌面整理";
-        internal const string VersionText = "0.7.1";
+        internal const string VersionText = "0.7.2";
         private const string Owner = "LingxiDesk-547eb2c4-ecb7-44b5-9417-432958ba450a";
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LingxiDesk";
         private const string AppName = "LingxiDesk.exe";
@@ -364,6 +364,7 @@ namespace LingxiDesk.Setup
                     RemoveIfEmpty(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),OldTitle));
                     if (remove)
                     {
+                        try { LingxiDesk.ReminderJob.Schedule(App,null); } catch (Exception) { }
                         using (var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true))
                         {
                             string command=key==null ? null : key.GetValue("LingxiDesk") as string;
@@ -406,8 +407,8 @@ namespace LingxiDesk.Setup
             var file = FileVersionInfo.GetVersionInfo(package);
             if (file.ProductName != OldTitle || (file.CompanyName != "Ricky-HU96" && file.CompanyName != "宇之语") ||
                 file.FileDescription != "灵犀桌面整理安装程序" ||
-                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0","0.5.0.0","0.5.1.0","0.6.0.0","0.6.1.0","0.6.2.0","0.6.3.0","0.6.4.0","0.6.5.0","0.6.6.0","0.6.7.0","0.6.8.0","0.7.0.0" }.Contains(file.FileVersion))
-                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.7.0 的原安装包。");
+                !new [] { "0.1.0.0","0.2.0.0","0.3.0.0","0.4.0.0","0.5.0.0","0.5.1.0","0.6.0.0","0.6.1.0","0.6.2.0","0.6.3.0","0.6.4.0","0.6.5.0","0.6.6.0","0.6.7.0","0.6.8.0","0.7.0.0","0.7.1.0","0.7.2.0" }.Contains(file.FileVersion))
+                throw new InvalidDataException("升级验证需要灵犀桌面整理 0.1.0 至 0.7.2 的原安装包。");
 
             // 只读反射读取旧程序的常量和内嵌文件，不能执行旧安装器的任何方法。
             var source = Assembly.ReflectionOnlyLoad(File.ReadAllBytes(package));
@@ -419,7 +420,7 @@ namespace LingxiDesk.Setup
                 throw new InvalidDataException("旧安装包的安装标识或版本不一致。");
             byte[] app = Resource(source, AppName);
             byte[] helper = Resource(source, UninstallName);
-            if (app.SequenceEqual(Resource(AppName)) || helper.SequenceEqual(Resource(UninstallName)))
+            if (app.SequenceEqual(Resource(AppName)) || (version!=VersionText && helper.SequenceEqual(Resource(UninstallName))))
                 throw new InvalidDataException("新旧程序文件相同，不能验证覆盖升级。");
             VerifyCycle(owner, version, app, helper);
             Console.WriteLine("原包升级验证通过，{0} → {1}，旧版主程序 {2} 字节，卸载器 {3} 字节。",
@@ -448,76 +449,78 @@ namespace LingxiDesk.Setup
                 { layout, initial }, { layout + ".bak", Encoding.UTF8.GetBytes("<Layout><Auto>false</Auto></Layout>") }
             };
             if (version != "0.1.0") preserved.Add(layout + ".v010", first);
-            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.3.0" || version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v020", initial);
                 preserved[layout] = Encoding.UTF8.GetBytes("<Layout><FormatVersion>3</FormatVersion>" + groups +
                     widgets.Replace("</Widgets>","<Zone><Key>w</Key><Title>天气</Title><Kind>weather</Kind>" +
                         "<RefreshMinutes>15</RefreshMinutes><Paused>true</Paused></Zone></Widgets>") + "</Layout>");
             }
-            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.4.0" || version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v030", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">3</FormatVersion>",">4</FormatVersion><Theme>glass</Theme><Opacity>20</Opacity>")
                     .Replace("</Widgets>","<Zone><Key>q</Key><Title>快搜</Title><Kind>search</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.5.0" || version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v040", preserved[layout]);
                 preserved[layout] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">4</FormatVersion>",">5</FormatVersion>")
                     .Replace("</Widgets>","<Zone><Key>p</Key><Title>运单</Title><Kind>parcel</Kind></Zone></Widgets>"));
             }
-            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.5.1" || version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v050",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">5</FormatVersion>",">6</FormatVersion><WidgetTheme>night</WidgetTheme><WidgetOpacity>30</WidgetOpacity>")
                     .Replace("<Locked>true","<AutoFit>true</AutoFit><Locked>true"));
             }
-            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.0" || version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v051",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">6</FormatVersion>",">7</FormatVersion><Rules><SortRule><Mode>名称包含</Mode><Value>文档</Value><Target>1</Target></SortRule></Rules>"));
             }
-            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.1" || version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v060",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">7</FormatVersion>",">8</FormatVersion>"));
             }
-            if (version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.2" || version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v061",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">8</FormatVersion>",">9</FormatVersion>"));
             }
-            if (version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.3" || version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v062",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">9</FormatVersion>",">10</FormatVersion>"));
             }
-            if (version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.4" || version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v063",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">10</FormatVersion>",">11</FormatVersion>"));
             }
-            if (version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.5" || version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v064",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">11</FormatVersion>",">12</FormatVersion>"));
             }
-            if (version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0")
+            if (version == "0.6.6" || version == "0.6.7" || version == "0.6.8" || version == "0.7.0" || version == "0.7.1" || version == "0.7.2")
             {
                 preserved.Add(layout + ".v065",preserved[layout]);
                 preserved[layout]=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(preserved[layout])
                     .Replace(">12</FormatVersion>",">13</FormatVersion>"));
             }
+            if(version=="0.7.1" || version=="0.7.2") preserved.Add(Path.Combine(settings,"planner.db"),Encoding.UTF8.GetBytes("事务库内容不得修改"));
+            if(version=="0.7.2") preserved.Add(Path.Combine(settings,"preferences72.json"),Encoding.UTF8.GetBytes("{\"Smart\":1}"));
             const string sample = "不可覆盖";
             Action verifyData = delegate {
                 if (Directory.GetFileSystemEntries(settings).Length != preserved.Count ||
@@ -616,7 +619,7 @@ namespace LingxiDesk.Setup
             foreach (string path in new[] { test.App, test.Uninstaller })
             {
                 var info = FileVersionInfo.GetVersionInfo(path);
-                if (info.ProductName != (previous ? OldTitle : Title) || (info.CompanyName != "Ricky-HU96" && !(previous && info.CompanyName == "宇之语")) || info.FileVersion != version + ".0")
+                if (info.ProductName != (previous && version!="0.7.1" && version!="0.7.2" ? OldTitle : Title) || (info.CompanyName != "Ricky-HU96" && !(previous && info.CompanyName == "宇之语")) || info.FileVersion != version + ".0")
                     throw new InvalidDataException("安装程序中的文件版本或产品名称不匹配。" + Path.GetFileName(path));
             }
         }

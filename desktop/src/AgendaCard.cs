@@ -135,7 +135,7 @@ namespace LingxiDesk
         IEnumerable<DeskTask> Local()
         {
             return desk==null || zone.HideLocal ? Enumerable.Empty<DeskTask>() :
-                desk.Plans().Where(t=>t.Due>0 && !t.Done).OrderBy(t=>t.Start>0 ? t.Start : t.Due);
+                desk.CalendarPlans(month.AddMonths(1).AddDays(14),month.AddDays(-7)).OrderBy(t=>t.Start>0 ? t.Start : t.Due);
         }
         internal AgendaCard(Zone z,bool sample,DeskController controller=null)
         {
@@ -168,11 +168,16 @@ namespace LingxiDesk
                 var reset=View.Button("今天",null,delegate { today=DateTime.Today; Select(today); },false,true);
                 reset.MinHeight=0; reset.Margin=new Thickness(0); reset.Padding=new Thickness(5,0,5,0);
                 View.Docked(nav,reset,Dock.Right); View.Docked(nav,back,Dock.Right);
-                title.ToolTip="切换月、周和列表视图"; title.Cursor=Cursors.Hand;
+                title.ToolTip="月历、列表及独立日历时间轴"; title.Cursor=Cursors.Hand;
                 title.MouseLeftButtonUp+=delegate {
                     var menu=new ContextMenu();
                     foreach (string mode in new[]{"月","周","列表"})
                         View.Menu(menu,mode+"视图",delegate { zone.CalendarMode=mode; Size(); Draw(); if (desk!=null) desk.SaveLater(); },zone.CalendarMode==mode);
+                    if (desk!=null) {
+                        menu.Items.Add(new Separator());
+                        foreach(string view in new[]{"日","周","工作周"})
+                            View.Menu(menu,"独立时间轴 · "+view,()=>desk.OpenBoard(selected,view));
+                    }
                     View.Popup(title,menu);
                 };
                 Root.PreviewKeyDown+=delegate(object sender,KeyEventArgs e) {
@@ -265,7 +270,14 @@ namespace LingxiDesk
         }
         internal void Display(AgendaData updated,DateTime day)
         {
-            data=updated; month=DateTime.MinValue; Select(day);
+            data=updated;
+            if (desk!=null && !preview) {
+                desk.Calendars[zone.Key]=updated;
+                foreach(var e in data.Events.Where(a=>a.Kind=="work" || a.Kind=="off"))
+                    for(var d=e.Start.Date;d<=e.Start.Date.AddDays(31) && (d==e.Start.Date || d<e.End);d=d.AddDays(1))
+                        PlanRules.Workdays[d]=e.Kind=="work";
+            }
+            month=DateTime.MinValue; Select(day);
         }
         void Select(DateTime day)
         {
@@ -374,7 +386,7 @@ namespace LingxiDesk
             if (desk!=null) {
                 View.Menu(menu,"添加待办或日程…",delegate { desk.Plan(Root,null,selected); });
                 foreach(var t in Local().Where(t=>t.When.Date==selected))
-                    View.Menu(menu,t.Text+" · "+DeskController.Describe(t),delegate { desk.Plan(Root,t,null); });
+                    View.Menu(menu,t.Text+" · "+DeskController.Describe(t),delegate { desk.Plan(Root,t.Projection??t,null); });
             }
             var list=ForSelectedDay();
             if (list.Count>0)
@@ -407,10 +419,11 @@ namespace LingxiDesk
                 {
                     var line=new DockPanel();
                     var check=View.Docked(line,new CheckBox { VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(2) });
-                    check.Click+=delegate { desk.Complete(t,true); };
-                    var edit=View.Button(t.Text,null,delegate { desk.Plan(Root,t,null); },false,true);
+                    check.IsEnabled=t.Projection==null;
+                    check.Click+=delegate { desk.SetDone(Root,t,true); };
+                    var edit=View.Button(t.Text,null,delegate { desk.Plan(Root,t.Projection??t,null); },false,true);
                     edit.MinHeight=25; edit.Padding=new Thickness(5,2,5,2); edit.Margin=new Thickness(0);
-                    edit.Content=View.Text(DeskController.Describe(t)+"  "+t.Text,12,View.Ink,true);
+                    edit.Content=View.Text((t.Projection!=null ? "预览 · " : "")+DeskController.Describe(t)+"  "+t.Text,12,View.Ink,true);
                     edit.HorizontalContentAlignment=HorizontalAlignment.Left;
                     edit.ToolTip=t.Text+" · "+DeskController.Describe(t);
                     line.Children.Add(edit); entries.Children.Add(line);

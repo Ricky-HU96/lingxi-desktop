@@ -70,6 +70,13 @@ namespace LingxiDesk
                         var bg=((SolidColorBrush)menu.Background).Color;
                         var fg=((SolidColorBrush)menu.Foreground).Color;
                         if ((dark ? fg.G-bg.G : bg.G-fg.G)<140) throw new InvalidOperationException("菜单对比度不足");
+                        var check=View.Menu(menu,"已启用",null,true);
+                        menu.Measure(new Size(400,700));
+                        LayoutTest.Render(menu,Math.Max(245,(int)Math.Ceiling(menu.DesiredSize.Width)),(int)Math.Ceiling(menu.DesiredSize.Height),Path.Combine(output,(dark ? "深色":"浅色")+kind+"主菜单.png"));
+                        var tile=check.Template.FindName("Check",check) as Border;
+                        var mark=check.Template.FindName("Tick",check) as System.Windows.Shapes.Path;
+                        if(tile==null || mark==null || tile.Visibility!=Visibility.Visible || ((SolidColorBrush)mark.Stroke).Color.G-((SolidColorBrush)tile.Background).Color.G<140)
+                            throw new InvalidOperationException("菜单勾选标记对比度不足");
                         var style=Find(menu,"外观");
                         Submenu(style,output,kind+"外观");
                         Submenu(Find(style,kind+"主题"),output,kind+"主题菜单");

@@ -138,7 +138,7 @@ namespace LingxiDesk
             menu.IsOpen = true;
         }
 
-        internal static string Input(Window owner, string title, string initial, Func<string, bool> taken)
+        internal static string Input(Window owner, string title, string initial, Func<string, bool> taken,int max=28)
         {
             var dialog = new Window { Title = title, Owner = owner, Width = 380, SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
@@ -146,11 +146,11 @@ namespace LingxiDesk
             Fluent.Attach(dialog);
             var content = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
             content.Children.Add(Text(title, 18, Ink, true));
-            var box = new TextBox { Text = initial, MaxLength = 28, FontSize = 15, Padding = new Thickness(9, 7, 9, 7),
+            var box = new TextBox { Text = initial, MaxLength = max, FontSize = 15, Padding = new Thickness(9, 7, 9, 7),
                 Margin = new Thickness(0, 14, 0, 6), BorderBrush = Brush("#94ADC8") };
             WidgetPalette.Edit(box);
             content.Children.Add(box);
-            var error = Text("最多 28 个字", 12, Muted);
+            var error = Text("最多 "+max+" 个字", 12, Muted);
             content.Children.Add(error);
             var bar = Row();
             bar.HorizontalAlignment = HorizontalAlignment.Right;

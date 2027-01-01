@@ -194,6 +194,11 @@ namespace LingxiDesk
 
         internal void DrawerMenu(ContextMenu menu,Zone z)
         {
+            FitMenu(menu,z);
+            DrawerOptions(menu,z);
+        }
+        internal void FitMenu(ContextMenu menu,Zone z)
+        {
             var fit=View.Menu(menu,"按图标数量自适应大小",null,z.AutoFit);
             fit.ToolTip=z.DrawerId==null ? "先选每排列数，手动缩放可退出自适应" : "同一抽屉组共用列数，移出后可关闭自适应";
             ColumnsMenu(fit,z,n=>Change(delegate {
@@ -203,6 +208,9 @@ namespace LingxiDesk
                     p.Columns=Math.Max(0,n); p.AutoFit=n>=0;
                 }
             }),false);
+        }
+        void DrawerOptions(ContextMenu menu,Zone z)
+        {
             var menuRoot=View.Menu(menu,"抽屉模式",null,z.DrawerId!=null);
             if (z.DrawerId!=null)
             {

@@ -277,7 +277,7 @@ namespace LingxiDesk
                 "\"name\":\""+name+"\",\"size\":3,\"digest\":\"sha256:"+new string('a',64)+"\",\"browser_download_url\":\""+
                 DeskUpdate.Repository+"/releases/download/v"+v+"/"+name+"\"}]}";
             var test=DeskUpdate.Parse(json);
-            Check(test.Version>new Version("0.7.9") && DeskUpdate.Current.ToString()=="0.7.1","数字版本排序");
+            Check(test.Version>new Version("0.7.9") && DeskUpdate.Current.ToString()=="0.7.2","数字版本排序");
             Reject(()=>DeskUpdate.Parse(json.Replace("false","true")));
             Reject(()=>DeskUpdate.Parse(json.Replace("github.com","example.invalid")));
             Reject(()=>DeskUpdate.Parse(json.Replace("sha256:","")));

@@ -20,7 +20,22 @@ namespace LingxiDesk
                 return first.Length==0 ? "新便签" : first.Length>50 ? first.Substring(0,50)+"…" : first;
             }
         }
-        internal NotePage Copy() { return (NotePage)MemberwiseClone(); }
+        public List<NoteAsset> Assets=new List<NoteAsset>();
+        public List<NoteRevision> History=new List<NoteRevision>();
+        internal NotePage Copy()
+        {
+            var n=(NotePage)MemberwiseClone();
+            n.Assets=Assets.Select(a=>a.Copy()).ToList();
+            n.History=History.ToList();
+            return n;
+        }
+        internal void Checkpoint(bool force=false)
+        {
+            if (History.Count>0 && !force && DateTime.UtcNow.Ticks-History[0].Taken<TimeSpan.TicksPerMinute*3) return;
+            if (String.IsNullOrEmpty(Body) && Assets.Count==0 && Title=="") return;
+            History.Insert(0,new NoteRevision { Title=Title,Category=Category,Body=Body,Format=Format,Assets=Assets.Select(x=>x.Copy()).ToList() });
+            if (History.Count>15) History.RemoveRange(15,History.Count-15);
+        }
     }
 
     public sealed class PlannerBook

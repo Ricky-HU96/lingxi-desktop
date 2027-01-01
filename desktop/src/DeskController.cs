@@ -43,6 +43,7 @@ namespace LingxiDesk
             Lingxi=client ?? new LingxiClient();
             TestFolder = test;
             updateFolder=folder;
+            Pref=DeskPreferences.Load(folder);
             storage = new LayoutFile(folder);
             LoadSearchOptions(folder);
             Model = storage.Load(out LastMessage);
@@ -200,6 +201,7 @@ namespace LingxiDesk
             foreach (var item in list) Items[item.Id] = item;
             Selected.RemoveWhere(id => !Items.ContainsKey(id));
             Model.Sync(list, false);
+            PlaceArrivals(list);
             Ready = true;
             if (LastMessage.StartsWith("无法读取桌面")) LastMessage = "";
             Save();
@@ -245,6 +247,7 @@ namespace LingxiDesk
             try
             {
                 storage.Save(Model);
+                SyncJob(false);
                 if (LastMessage.StartsWith("保存失败")) LastMessage = "";
             }
             catch (Exception ex)
@@ -447,6 +450,7 @@ namespace LingxiDesk
             string[] ids = PickedFor(item.Id);
             if (ids.Length == 1) View.Menu(menu, "打开", delegate { RunItem(item, DeskItems.Open); });
             else View.Menu(menu, "已选 " + ids.Length + " 项", null).IsEnabled = false;
+            FileCommands(menu,ids,z,owner ?? Home);
             View.Menu(menu,"系统右键菜单…",delegate { NativeOptions(ids,owner ?? Home); }).InputGestureText="Shift + 右键";
             menu.Items.Add(new Separator());
             Destinations(View.Menu(menu, "移至分区", null), ids);
@@ -486,6 +490,7 @@ namespace LingxiDesk
             foreach (var w in watchers) w.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
             if (Ready) Save();
+            if (Pref.AfterExit) SyncJob(true);
             Home.ClosingApp = true;
         }
     }

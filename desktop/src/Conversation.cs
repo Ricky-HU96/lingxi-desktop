@@ -152,7 +152,9 @@ namespace LingxiDesk
                 }).ToList();
         }
 
-        List<ConversationModel> ReadModels(Json data)
+        internal static List<ConversationModel> ModelsForPlans(Json data) { return ParseModels(data,false); }
+        List<ConversationModel> ReadModels(Json data) { return ParseModels(data,Knowledge); }
+        static List<ConversationModel> ParseModels(Json data,bool Knowledge)
         {
             var options=new List<ConversationModel>();
             var local=Value(data,"local") as Json;

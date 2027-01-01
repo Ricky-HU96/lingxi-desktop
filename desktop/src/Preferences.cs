@@ -93,12 +93,12 @@ namespace LingxiDesk
 
         internal FrameworkElement SettingsContent(Window window,int initial)
         {
-            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索","性能与资源","界面与动效","开机启动" };
-            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721","\uE9D9","\uE790","\uE7E8" };
+            string[] names={ "桌面分区","桌面组件","摆放布局","极速搜索","性能与资源","界面与动效","开机启动","文件操作","便签与日程" };
+            string[] icons={ "\uE8B7","\uECAA","\uE8A9","\uE721","\uE9D9","\uE790","\uE7E8","\uE8B7","\uE787" };
             string[] subtitles={ "统一设置分区。单独调整请打开分区的「…」→「外观」。",
                 "统一设置组件。单独调整请打开组件的「…」→「外观」。",
                 "分区和组件共用。位置已锁定的项目不会参与重新排列。",
-                "所有快搜组件共用此设置，灵犀搜索不受影响。","按设备内存和搜索频率分配缓存。","仅调整管理窗口，桌面卡片使用各自的主题。","仅对当前用户生效，登录系统后按所选方式启动。" };
+                "所有快搜组件共用此设置，灵犀搜索不受影响。","按设备内存和搜索频率分配缓存。","仅调整管理窗口，桌面卡片使用各自的主题。","仅对当前用户生效，登录系统后按所选方式启动。","拖到分区空白处整理图标，拖到文件夹中央操作文件。","识别、提醒和附件设置对所有清单和便签生效。" };
             var root=new DockPanel { Background=Fluent.Paper };
             WidgetPalette.Shell(root);
             GlassScroll.Apply(root,RuntimeOptions.Dark,false,false);
@@ -232,6 +232,7 @@ namespace LingxiDesk
                 }
                 Setting(page,"当前索引",c.IndexSummary+"。缓存上限仅指常用文件名数据，不包括目录、界面等内存。");
             }
+            else if (index>=7) ExtraSettings(page,index,window,refresh);
             else if (index==6)
             {
                 int mode=c.TestFolder==null ? SignIn.Current() : 0;
@@ -308,6 +309,8 @@ namespace LingxiDesk
             Setting(page,"组成抽屉","将独立分区拖到另一分区上，覆盖较小一方至少一半，松手后插到它下方。按住 Alt 可只移动。「… → 抽屉模式」可移出。");
             Setting(page,"批量移动与右键","按住 Ctrl 多选、Shift 连选，Ctrl+A 全选本区，Esc 取消。拖动已选图标可一起移动，Shift 加右键打开系统菜单。");
             Setting(page,"撤销与还原","整理面板按 Ctrl+Z 撤销。点「还原系统桌面」或退出可恢复系统图标，保留布局和组件内容。");
+            Setting(page,"文件放在哪里","拖到另一个分区的空白处只改分组。拖到文件夹中央时同盘移动、跨盘复制，按住 Ctrl 复制。拖到资源管理器时以目标窗口提示为准。布局撤销不恢复磁盘文件。");
+            Setting(page,"便签、待办与日历","点便签标题编辑格式、附件和历史。待办输入框左侧可辅助识别或推荐空闲时间。拖到另一条待办上建立子任务。点日历年月打开时间轴。");
             Setting(page,"获取新版","在主面板左下角或托盘菜单打开「关于软件」，点「检查更新」。");
             return root;
         }

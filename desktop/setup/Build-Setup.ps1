@@ -32,7 +32,7 @@ function Set-DeskReleaseSignature([string]$File) {
 }
 
 $app = [Diagnostics.FileVersionInfo]::GetVersionInfo($AppExe)
-if ($app.ProductName -ne '灵犀桌面管家' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.7.1.0') {
+if ($app.ProductName -ne '灵犀桌面管家' -or $app.CompanyName -ne 'Ricky-HU96' -or $app.FileVersion -ne '0.7.2.0') {
     throw '主程序的产品名称、发布者或版本与安装包不一致。'
 }
 if ([IO.File]::Exists($OutputExe)) {
@@ -67,7 +67,7 @@ $options = @(
     "/reference:$framework\WPF\PresentationFramework.dll",
     '/reference:System.Xaml.dll', '/reference:Microsoft.CSharp.dll'
 )
-$sources = @("$PSScriptRoot\Setup.cs", "$PSScriptRoot\SetupEngine.cs")
+$sources = @("$PSScriptRoot\Setup.cs", "$PSScriptRoot\SetupEngine.cs", "$PSScriptRoot\..\src\ReminderJob.cs")
 try {
     Set-DeskReleaseSignature $AppExe
     & $compiler @options '/define:UNINSTALL' "/out:$uninstaller" @sources

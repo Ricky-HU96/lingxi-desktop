@@ -26,23 +26,7 @@ namespace LingxiDesk
             var owner=ListOf(task);
             if (owner==null || task.Done==done) return;
             task.Done=done; task.Schedule();
-            if (done && task.Due>0 && !String.IsNullOrEmpty(task.Repeat) && !owner.Tasks.Any(t=>t.Previous==task.Id))
-            {
-                var next=task.Copy();
-                next.Id=Guid.NewGuid().ToString("N"); next.Previous=task.Id; next.Done=false;
-                DateTime date=task.When;
-                do
-                {
-                    if (date.Year>=2100 && date.Month==12) break;
-                    date=task.Repeat=="每月" ? date.AddMonths(1) : date.AddDays(task.Repeat=="每周" ? 7 : 1);
-                } while (date.Date<DateTime.Today);
-                if (date!=task.When)
-                {
-                    next.Due=date.Ticks; if (next.Start>0) next.Start+=next.Due-task.Due;
-                    next.Steps=(next.Steps??"").Replace("☑ ","☐ ");
-                    next.Schedule(); owner.Tasks.Add(next);
-                }
-            }
+            if (done) Follow(owner,task);
             Publish(null);
         }
         internal void MovePlan(DeskTask task,DateTime day)
@@ -56,13 +40,13 @@ namespace LingxiDesk
         {
             var z=ListOf(task);
             if (z==null) return;
-            z.Tasks.Remove(task); z.Trash.Add(task); Publish(null);
+            foreach(var child in PlanRules.Branch(z,task)) { z.Tasks.Remove(child); z.Trash.Add(child); } Publish(null);
         }
         internal void Plan(FrameworkElement source,DeskTask existing,DateTime? day,DeskTask draft=null,Zone prefer=null)
         {
             var owner=existing==null ? prefer : ListOf(existing);
             if (existing!=null && owner==null) return;
-            var item=existing==null ? draft ?? new DeskTask() : existing.Copy();
+            var item=existing==null ? (draft==null ? new DeskTask() : draft.Copy()) : existing.Copy();
             if (day.HasValue) item.Due=day.Value.Date.Ticks;
             var dialog=ServiceWindow(Window.GetWindow(source),existing==null ? "添加待办或日程" : "编辑待办或日程",500,655);
             var view=new PlanEditor(this,dialog,item,owner);
@@ -72,9 +56,13 @@ namespace LingxiDesk
             if (destination!=null && !Books("todo").Contains(destination)) return;
             if (existing!=null && !owner.Tasks.Contains(existing)) return;
             if (destination==null) destination=Model.AddWidget("todo");
+            if (destination!=owner) {
+                item.Parent="";
+                if (existing!=null) foreach(var sub in PlanRules.Branch(owner,existing).Skip(1)) { owner.Tasks.Remove(sub); destination.Tasks.Add(sub); }
+            }
             if (existing!=null && owner==destination) owner.Tasks[owner.Tasks.IndexOf(existing)]=item;
             else { if (existing!=null) owner.Tasks.Remove(existing); destination.Tasks.Add(item); }
-            if (draft!=null && prefer!=null) { prefer.Text=""; prefer.TaskFilter=""; }
+            if (draft!=null && prefer!=null && String.IsNullOrEmpty(draft.Parent)) { prefer.Text=""; prefer.TaskFilter=""; }
             Publish(null); Save();
             if (view.Target==null) Update();
         }
@@ -165,7 +153,7 @@ namespace LingxiDesk
         {
             return TimeSpan.TryParseExact(box.Text.Trim().Replace('：',':'),new[]{@"h\:mm",@"hh\:mm"},CultureInfo.InvariantCulture,out time);
         }
-        internal PlanEditor(DeskController desk,Window dialog,DeskTask task,Zone owner)
+        internal PlanEditor(DeskController desk,Window dialog,DeskTask task,Zone owner,bool review=false)
         {
             var form=new StackPanel();
             var actions=View.Row(); actions.HorizontalAlignment=HorizontalAlignment.Right;
@@ -183,6 +171,7 @@ namespace LingxiDesk
             field("事项",title);
             var lists=desk.Books("todo").ToList();
             var list=Choose(lists.Select(w=>w.Title).Concat(new[]{"新建待办清单"}).ToArray(),lists.IndexOf(owner));
+            list.IsEnabled=!review;
             var kind=Choose(new[]{"待办","日程"},task.Event ? 1 : 0);
             pair("保存到",list,"类型",kind);
             var date=new DatePicker { SelectedDate=task.Due>0 ? task.When.Date : (DateTime?)null,DisplayDateStart=new DateTime(1901,1,1),DisplayDateEnd=new DateTime(2100,12,31) };
@@ -199,10 +188,32 @@ namespace LingxiDesk
             kind.SelectionChanged+=delegate { update(); }; update();
             pair("日期（留空不安排）",date,"时间（时:分，日程填起止）",clocks);
             var leads=new[]{-1,0,5,10,15,30,60,1440};
-            var alarm=Choose(new[]{"不提醒","准时","提前 5 分钟","提前 10 分钟","提前 15 分钟","提前 30 分钟","提前 1 小时","提前 1 天"},Array.IndexOf(leads,task.Lead));
-            var repeats=new[]{"不重复","每天","每周","每月"};
+            if(task.Lead>0 && !leads.Contains(task.Lead)) leads=leads.Concat(new[]{task.Lead}).ToArray();
+            var alarm=Choose(leads.Select(n=>n<0 ? "不提醒" : n==0 ? "准时" : n==60 ? "提前 1 小时" : n==1440 ? "提前 1 天" : "提前 "+n+" 分钟").ToArray(),Array.IndexOf(leads,task.Lead));
+            var repeats=PlanRules.Names;
             var repeat=Choose(repeats,Array.IndexOf(repeats,task.Repeat));
-            pair("提醒（全天按 09:00）",alarm,"完成后重复",repeat);
+            pair("提醒（全天按 09:00）",alarm,"重复规则",repeat);
+            var rules=new StackPanel();
+            form.Children.Add(rules);
+            var every=DeskController.Entry("重复间隔",Math.Max(1,task.Every).ToString(),3);
+            var times=DeskController.Entry("次数",task.Remaining==0 ? "" : task.Remaining.ToString(),4);
+            var days=DeskController.Entry("星期",task.Days,7);
+            var until=new DatePicker { SelectedDate=task.Until>0 ? (DateTime?)new DateTime(task.Until) : null };
+            var after=new CheckBox { Content=View.Text("完成后按间隔生成（不选则按固定时间生成）",12),IsChecked=task.FromDone,Margin=new Thickness(0,8,0,0) };
+            var weekLabel=new StackPanel(); rules.Children.Add(weekLabel);
+            DeskController.Field(weekLabel,"每周哪几天（例如 一三五，留空沿用事项星期）",days);
+            var row=new UniformGrid { Columns=3 }; rules.Children.Add(row);
+            foreach(var pair2 in new[]{new {name="间隔（1–365）",ctrl=(FrameworkElement)every},new {name="含本次总数（可空）",ctrl=(FrameworkElement)times},new {name="截止日期（可空）",ctrl=(FrameworkElement)until}}) {
+                var panel=new StackPanel { Margin=new Thickness(0,0,4,0) }; DeskController.Field(panel,pair2.name,pair2.ctrl); row.Children.Add(panel);
+            }
+            rules.Children.Add(after);
+            var warn=View.Text("未加载调休数据的日期将按周一至周五计算。",12,View.Muted); rules.Children.Add(warn);
+            Action visible=delegate {
+                rules.Visibility=repeat.SelectedIndex==0 ? Visibility.Collapsed : Visibility.Visible;
+                weekLabel.Visibility=repeat.SelectedIndex==2 ? Visibility.Visible : Visibility.Collapsed;
+                warn.Visibility=repeat.SelectedIndex>=9 ? Visibility.Visible : Visibility.Collapsed;
+            };
+            repeat.SelectionChanged+=delegate { visible(); }; visible();
             var priority=Choose(new[]{"普通","重要","优先"},task.Priority);
             var notes=desk.Books("note").SelectMany(z=>z.Notes).Where(n=>!n.Deleted).ToList();
             var note=Choose(new[]{"无"}.Concat(notes.Select(n=>n.Caption)).ToArray(),notes.FindIndex(n=>n.Id==task.NoteId)+1);
@@ -225,6 +236,15 @@ namespace LingxiDesk
                 long begin=isEvent ? date.SelectedDate.Value.Date.Add(from).Ticks : 0;
                 int lead=leads[alarm.SelectedIndex];
                 bool reschedule=task.Due!=due || task.Timed!=timed || task.Start!=begin || task.Lead!=lead;
+                int gap=1,total=0;
+                if (repeat.SelectedIndex>0 && (!Int32.TryParse(every.Text,out gap) || gap<1 || gap>365 ||
+                    (times.Text!="" && (!Int32.TryParse(times.Text,out total) || total<1)) ||
+                    (repeat.SelectedIndex==2 && !Regex.IsMatch(days.Text,"^[一二三四五六日]*$")) ||
+                    (until.SelectedDate.HasValue && until.SelectedDate.Value<date.SelectedDate.Value)))
+                { View.Notice("请检查间隔、次数、星期和截止日期。"); return; }
+                task.Days=repeat.SelectedIndex==2 ? days.Text : ""; task.Every=gap; task.Remaining=total;
+                task.FromDone=after.IsChecked==true; task.Until=until.SelectedDate.GetValueOrDefault().Ticks;
+                if (task.Due!=due) task.AnchorDay=0;
                 task.Text=title.Text.Trim(); task.Event=isEvent; task.Timed=timed;
                 task.Due=due; task.Start=begin; task.Lead=lead;
                 task.Repeat=repeat.SelectedIndex==0 ? "" : repeats[repeat.SelectedIndex];

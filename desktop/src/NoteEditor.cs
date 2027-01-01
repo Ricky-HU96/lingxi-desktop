@@ -8,7 +8,7 @@ using System.Windows.Media;
 
 namespace LingxiDesk
 {
-    internal static class NoteEditor
+    internal static partial class NoteEditor
     {
         internal static RichTextBox Document(NotePage page)
         {
@@ -34,6 +34,7 @@ namespace LingxiDesk
                 if (e.DataObject.GetDataPresent(DataFormats.UnicodeText)) e.FormatToApply=DataFormats.UnicodeText;
                 else e.CancelCommand();
             });
+            Interactive(editor);
             WidgetPalette.FieldInk(editor);
             return editor;
         }
@@ -49,9 +50,13 @@ namespace LingxiDesk
                 page.Format=Convert.ToBase64String(stream.ToArray());
             }
         }
-        internal static bool Open(Window owner,NotePage page)
+        internal static bool Open(Window owner,NotePage page,DeskController desk)
         {
-            var dialog=DeskController.ServiceWindow(owner,"编辑便签",600,540);
+            return Editor(owner,page,desk).ShowDialog()==true;
+        }
+        internal static Window Editor(Window owner,NotePage page,DeskController desk)
+        {
+            var dialog=DeskController.ServiceWindow(owner,"编辑便签",760,680);
             var form=new DockPanel { Margin=new Thickness(20) };
             dialog.Content=form;
             var head=View.Docked(form,new StackPanel(),Dock.Top);
@@ -59,13 +64,15 @@ namespace LingxiDesk
             var category=DeskController.Entry("分类",page.Category,32);
             DeskController.Field(head,"标题（留空时取正文第一行）",title);
             DeskController.Field(head,"分类",category);
-            var text=Document(page);
+            var draft=page.Copy();
+            var text=Document(draft);
             var tools=new WrapPanel { Margin=new Thickness(0,12,0,9) };
             head.Children.Add(tools);
             Action<string,RoutedUICommand> add=delegate(string label,RoutedUICommand command) {
                 tools.Children.Add(View.Button(label,null,delegate { text.Focus(); command.Execute(null,text); },false,true));
             };
             add("加粗",EditingCommands.ToggleBold);
+            add("斜体",EditingCommands.ToggleItalic); add("下划线",EditingCommands.ToggleUnderline);
             add("项目符号",EditingCommands.ToggleBullets);
             add("编号",EditingCommands.ToggleNumbering);
             tools.Children.Add(View.Button("删除线",null,delegate {
@@ -85,16 +92,10 @@ namespace LingxiDesk
                 View.Popup(color,menu);
             };
             tools.Children.Add(color);
+            AutoSave(desk,dialog,page,draft,text,title,category,form,tools);
             add("撤销",ApplicationCommands.Undo); add("重做",ApplicationCommands.Redo);
-            var actions=View.Row(); actions.HorizontalAlignment=HorizontalAlignment.Right;
-            actions.Margin=new Thickness(0,14,0,0);
-            View.Docked(form,actions,Dock.Bottom);
-            actions.Children.Add(View.Button("取消",null,dialog.Close));
-            actions.Children.Add(View.Button("保存",null,delegate {
-                Capture(text,page); page.Title=title.Text.Trim(); page.Category=category.Text.Trim(); dialog.DialogResult=true;
-            },true));
             form.Children.Add(text);
-            return dialog.ShowDialog()==true;
+            return dialog;
         }
     }
 }

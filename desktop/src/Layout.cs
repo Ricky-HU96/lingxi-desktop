@@ -13,7 +13,11 @@ namespace LingxiDesk
         public string Text;
         public bool Done;
         public string Id=Guid.NewGuid().ToString("N"),Details="",NoteId="",Repeat="",Steps="",Previous="";
-        public long Due,Start,Alarm;
+        public long Due,Start,Alarm,Until;
+        public string Parent="",Days="";
+        public int Every=1,Remaining,AnchorDay;
+        public bool Collapsed,FromDone;
+        internal DeskTask Projection;
         public int Priority,Lead=-1;
         public bool Timed,Event,Notified;
         internal DateTime When { get { return Due==0 ? DateTime.MaxValue : new DateTime(Due); } }
@@ -77,6 +81,7 @@ namespace LingxiDesk
     public sealed partial class Layout
     {
         public int FormatVersion;
+        public bool EnhancedPlanner;
         public bool Auto = true;
         public bool AlignPanels;
         internal int Alpha(Zone z) { return z.OpacityOverride>=0 ? z.OpacityOverride : Alpha(z.IsWidget); }
@@ -347,6 +352,16 @@ namespace LingxiDesk
                             if (!File.Exists(original)) File.Copy(path, original, false);
                         }
                         PlannerStore.Read(file,result);
+                        if (!result.EnhancedPlanner && result.FormatVersion==13 && result.Widgets.Any(w=>w.Organizer && w.LocalBook)) {
+                            // 本地事务库与布局必须成对保留。完整复制后一次改名，避免留下半套备份。
+                            string dir=Path.GetDirectoryName(file), backup=Path.Combine(dir,"升级前-0.7.1");
+                            if (!Directory.Exists(backup)) {
+                                var stage=Directory.CreateDirectory(backup+"-"+Guid.NewGuid().ToString("N")).FullName;
+                                File.Copy(Path.Combine(dir,"planner.db"),Path.Combine(stage,"planner.db"));
+                                File.Copy(path,Path.Combine(stage,"layout.xml"));
+                                Directory.Move(stage,backup);
+                            }
+                        }
                         if (path != file) warning = "上次布局损坏，已读取备份。";
                         return result;
                     }
@@ -367,6 +382,7 @@ namespace LingxiDesk
         {
             model.Validate();
             model.FormatVersion = 13;
+            model.EnhancedPlanner=true;
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

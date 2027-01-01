@@ -155,7 +155,7 @@ namespace LingxiDesk
 
         void Info()
         {
-            name.Text=(page.Pinned ? "置顶 · " : page.Star ? "★ " : "")+page.Caption;
+            name.Text=(page.Assets.Count>0 ? "附件 "+page.Assets.Count+" · " : "")+(page.Pinned ? "置顶 · " : page.Star ? "★ " : "")+page.Caption;
             meta.Text=(String.IsNullOrWhiteSpace(page.Category) ? "未分类" : page.Category)+"   ·   "+
                 new DateTime(page.Updated,DateTimeKind.Utc).ToLocalTime().ToString("MM/dd HH:mm")+" 编辑";
             meta.ToolTip="创建于 "+new DateTime(page.Created,DateTimeKind.Utc).ToLocalTime().ToString("g");
@@ -174,7 +174,7 @@ namespace LingxiDesk
             box.BorderThickness=new Thickness(0); box.Background=Brushes.Transparent;
             TextBlock.SetLineHeight(box,Math.Ceiling(zone.NoteSize*1.55));
             box.TextChanged+=delegate {
-                page.Body=box.Text; page.Format="";
+                page.Checkpoint(); page.Body=box.Text; page.Format="";
                 desk.SavePage(zone,page);
                 Info();
                 if (split) List();
@@ -185,7 +185,7 @@ namespace LingxiDesk
                 rich.FontSize=zone.NoteSize;
                 rich.Background=Brushes.Transparent; rich.BorderThickness=new Thickness(0);
                 WidgetPalette.FieldInk(rich);
-                rich.TextChanged+=delegate { NoteEditor.Capture(rich,page); desk.SavePage(zone,page); Info(); if(split) List(); };
+                rich.TextChanged+=delegate { page.Checkpoint(); NoteEditor.Capture(rich,page); desk.SavePage(zone,page); Info(); if(split) List(); };
                 editor.Children.Add(rich);
             }
             else editor.Children.Add(box);
@@ -253,7 +253,7 @@ namespace LingxiDesk
         }
         void Edit()
         {
-            if (NoteEditor.Open(Window.GetWindow(Root),page))
+            if (NoteEditor.Open(Window.GetWindow(Root),page,desk))
             {
                 desk.SavePage(zone,page); Load(); if (split) List();
             }
@@ -262,6 +262,8 @@ namespace LingxiDesk
         {
             var menu=new ContextMenu();
             View.Menu(menu,"编辑标题、分类与正文…",Edit);
+            View.Menu(menu,"附件、历史与导出…",Edit);
+            View.Menu(menu,"提取待办…",()=>desk.Assist(Root,desk.Books("todo").FirstOrDefault(),page.Body,null,page));
             View.Menu(menu,page.Pinned ? "取消置顶" : "置顶",delegate { page.Pinned=!page.Pinned; desk.SavePage(zone,page); Info(); List(); });
             View.Menu(menu,page.Star ? "取消收藏" : "收藏",delegate { page.Star=!page.Star; desk.SavePage(zone,page); Info(); List(); });
             View.Menu(menu,"单条显示",delegate { zone.NoteView="single"; browsing=false; Layout(); desk.SaveLater(); },zone.NoteView=="single");

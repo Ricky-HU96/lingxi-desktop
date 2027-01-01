@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 $root=(Get-Item "$PSScriptRoot\..").FullName
 $build=(Get-Item "$root\build").FullName
-$setup=(Get-Item "$root\dist\LingxiDesk-0.7.1-x64-Setup.exe").FullName
+$setup=(Get-Item "$root\dist\LingxiDesk-0.7.2-x64-Setup.exe").FullName
 $fixture=(Get-Item "$build\LayoutTest.exe").FullName
 $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
 $request=$assembly.GetType("LingxiDesk.Setup.SetupEngine",$true).GetMethod('TryExitPanel',[Reflection.BindingFlags]'Static,NonPublic')

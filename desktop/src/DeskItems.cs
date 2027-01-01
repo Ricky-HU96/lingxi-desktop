@@ -236,6 +236,7 @@ namespace LingxiDesk
 
         public static void Open(DeskItem item) { Invoke(item, null); }
 
+        public static void OpenWith(DeskItem item) { Invoke(item,"openas"); }
         public static void Properties(DeskItem item) { Invoke(item, "properties"); }
 
         public static void Reveal(DeskItem item)

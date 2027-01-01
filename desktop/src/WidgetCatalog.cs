@@ -129,7 +129,7 @@ namespace LingxiDesk
         }
         internal void AddWidget(string kind)
         {
-            Change(delegate { Model.AddWidget(kind); });
+            Change(delegate { var z=Model.AddWidget(kind); if(kind=="calendar") z.CalendarMode=new[]{"月","周","列表"}[Pref.CalendarDefault]; });
             Home.ScrollLast();
         }
         internal void HideWidget(Zone z)

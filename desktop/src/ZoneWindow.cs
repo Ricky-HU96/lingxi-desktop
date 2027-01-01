@@ -329,7 +329,7 @@ namespace LingxiDesk
 
     internal static class ZoneCard
     {
-        // 进程内按标识整理，外部拖放仅匹配已知桌面路径。
+        // 进程内按标识整理，另附标准文件清单供资源管理器等外部窗口使用。
         internal static readonly string Transfer = "LingxiDesk." + Guid.NewGuid().ToString("N");
 
         // 在鼠标抬起时判断单击。拖动、取消捕获及标题栏内的按钮不触发收放。
@@ -527,39 +527,7 @@ namespace LingxiDesk
                 grid.Children.Add(mark); grid.Children.Add(host.Gripper());
             }
             if (z.IsWidget) return surface;
-            var original = surface.BorderBrush;
-            DragEventHandler over=delegate(object sender,DragEventArgs e) {
-                string[] ignored;
-                e.Effects=c.DragItems(e.Data,e.AllowedEffects,out ignored);
-                if (e.Effects!=DragDropEffects.None)
-                {
-                    if (surface.BorderBrush==original) surface.BorderBrush=View.Brush(View.Blue);
-                    if (desktop) c.Hover(z);
-                }
-                e.Handled=true;
-            };
-            surface.PreviewDragEnter+=over;
-            surface.PreviewDragOver+=over;
-            surface.PreviewDragLeave+=delegate {
-                surface.BorderBrush=original;
-                if (desktop) c.LeaveHover();
-            };
-            surface.PreviewDrop += delegate(object sender, DragEventArgs e) {
-                surface.BorderBrush = original;
-                string[] ids;
-                e.Effects=c.DragItems(e.Data,e.AllowedEffects,out ids,true);
-                e.Handled=true;
-                if (e.Effects==DragDropEffects.None) { c.EndHover(); return; }
-                string before = null;
-                for (var el = e.OriginalSource as DependencyObject; el != null && el != surface; el = VisualTreeHelper.GetParent(el))
-                {
-                    var target = el as Button;
-                    if (target != null && target.Tag is DeskItem) { before = ((DeskItem)target.Tag).Id; break; }
-                }
-                if (ids.Length==0 || ids.Contains(before)) { c.EndHover(); return; }
-                c.EndHover(false);
-                c.MoveItems(ids,z.Key,before,true);
-            };
+            new FileDrops(c,z,surface,desktop);
             return surface;
         }
 
@@ -593,18 +561,21 @@ namespace LingxiDesk
             if (z.AutoFit) button.Height=PanelLayout.CellHeight(size)-2;
             button.Padding = new Thickness(4, 7, 4, 6);
             button.ToolTip = item.Name + (String.IsNullOrEmpty(item.Path) || item.Path.StartsWith("::") ? "" : Environment.NewLine + item.Path);
-            bool systemMenu=false;
+            bool systemMenu=false,rightHeld=false; Point rightStart=new Point();
             button.PreviewMouseRightButtonDown += delegate {
+                rightHeld=true; rightStart=Mouse.GetPosition(button);
                 if (!c.Selected.Contains(item.Id)) c.Pick(item.Id,z,false,false);
                 systemMenu=(Keyboard.Modifiers & ModifierKeys.Shift)!=0;
                 button.ContextMenu = systemMenu ? null : c.ItemOptions(item,z,Window.GetWindow(button));
             };
             button.PreviewMouseRightButtonUp+=delegate(object sender,MouseButtonEventArgs e) {
+                rightHeld=false;
                 if (!systemMenu) return;
                 systemMenu=false; e.Handled=true;
                 c.NativeOptions(c.PickedFor(item.Id),Window.GetWindow(button));
             };
             button.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                c.FileKey(z,item,e,Window.GetWindow(button)); if (e.Handled) return;
                 c.PickKeys(z,item,e);
                 if (e.Key == Key.Enter) { e.Handled = true; c.RunItem(item, DeskItems.Open); }
                 if (e.Key == Key.Apps) { e.Handled = true; View.Popup(button, c.ItemOptions(item,z,Window.GetWindow(button))); }
@@ -630,11 +601,13 @@ namespace LingxiDesk
             };
             button.LostMouseCapture += delegate { held = pending = false; };
             button.PreviewMouseMove += delegate(object sender, MouseEventArgs e) {
+                if (rightHeld && e.RightButton==MouseButtonState.Pressed && (e.GetPosition(button)-rightStart).Length>6) {
+                    rightHeld=false; systemMenu=false; button.ContextMenu=null; DeskController.BeginFiles(button,c,item); return;
+                }
                 if (!held || e.LeftButton != MouseButtonState.Pressed) return;
                 if ((e.GetPosition(button) - start).Length < 6) return;
                 held = false; button.ReleaseMouseCapture();
-                try { DragDrop.DoDragDrop(button, new DataObject(Transfer, item.Id), DragDropEffects.Move | DragDropEffects.Copy); }
-                finally { c.EndHover(); }
+                DeskController.BeginFiles(button,c,item);
             };
             return button;
         }

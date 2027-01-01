@@ -89,7 +89,7 @@ namespace LingxiDesk
             if (refresh && Active) RefreshHover(keys);
         }
 
-        // 资源管理器仅可拖入已经登记的桌面项目。只调整分区，不向来源回报文件被移动。
+        // 已登记的桌面项目拖到空白处只调整分区，其他文件操作由拖放处理器执行。
         internal string[] DesktopPaths(string[] paths)
         {
             if (paths==null || paths.Length==0 || paths.Length>Items.Count) return null;

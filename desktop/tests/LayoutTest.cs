@@ -34,8 +34,20 @@ namespace LingxiDesk
         {
             try
             {
+                if(args.Length==1 && args[0]==ReminderJob.Argument) {
+                    var alarmPath=System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    File.WriteAllText(alarmPath+".fired",DateTime.Now.ToString("O")); return 0;
+                }
+                if(args.Length==1 && args[0]=="--alarm-test") {
+                    Patch72.AlarmTest(); return 0;
+                }
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 Program.LoadIcon();
+                if (args.Length>1 && args[1]=="--patch72") {
+                    Patch70.Menus(args[0]);
+                    Patch72.Run(args[0],Path.Combine(args[0],"隔离测试",Guid.NewGuid().ToString("N")));
+                    app.Shutdown(); return 0;
+                }
                 if (args.Length>1 && args[1]=="--planner")
                 {
                     string tmp=Path.Combine(args[0],"隔离测试",Guid.NewGuid().ToString("N"));
@@ -149,6 +161,7 @@ namespace LingxiDesk
                 Patch68.Run(path);
                 Patch70.Run(args[0],path,source);
                 Patch71.Run(args[0],path,source);
+                Patch72.Run(args[0],path);
                 Check(before.All(p=>File.Exists(p)||Directory.Exists(p)) && Directory.GetFiles(source).All(p=>File.ReadAllText(p)=="样例"),"原文件发生变化");
                 File.WriteAllText(Path.Combine(data,"layout.xml"),"<意外中断");
                 string warning;
